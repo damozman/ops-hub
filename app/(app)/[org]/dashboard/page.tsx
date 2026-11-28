@@ -13,7 +13,7 @@ export default async function Dashboard({ params }: PageProps<"/[org]/dashboard"
       <div>
         <h1 className="text-xl font-semibold">Dashboard</h1>
         <p className="text-sm text-muted-foreground">
-          CRM, tasks and your inbox are in the menu above. Jobs and review queues arrive in Phase 2.
+          Jobs, review queue, outbox, CRM, tasks and your inbox are in the menu above.
         </p>
       </div>
       <section aria-label="Brands" className="grid gap-4 sm:grid-cols-2">
