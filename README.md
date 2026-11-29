@@ -15,6 +15,9 @@ Slim 1 ([docs/SLIM_PLAN.md](docs/SLIM_PLAN.md)): a four-step job page (Intake, D
 next-step button, solo self-approval (two-person rule off by default), red/yellow/green checks, and a Home screen.
 Slim 2: "Draft with AI" through a local worker and Ollama on Chris's PC ([worker/README.md](worker/README.md),
 [ADR 0004](docs/adr/0004-local-ai-worker.md)), with an optional cloud fallback that is off by default.
+Slim 3: a manual Google profile audit (client, up to 3 competitors, directories, screenshots, AI-search spot checks)
+scored 0-100 with a published rubric and fix list, "marked as posted in Google", and a monthly re-check with a
+comparison.
 
 ## Local setup
 

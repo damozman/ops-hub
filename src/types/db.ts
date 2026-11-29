@@ -275,6 +275,90 @@ export type Database = {
           },
         ];
       };
+      ai_visibility_checks: {
+        Row: {
+          answer: string | null;
+          brand_id: string;
+          checked_at: string;
+          created_at: string;
+          created_by: string | null;
+          engine: string;
+          id: string;
+          job_id: string;
+          mentioned: boolean;
+          method: string;
+          org_id: string;
+          position: number | null;
+          query: string;
+          screenshot_file_id: string | null;
+          updated_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          answer?: string | null;
+          brand_id: string;
+          checked_at?: string;
+          created_at?: string;
+          created_by?: string | null;
+          engine: string;
+          id?: string;
+          job_id: string;
+          mentioned: boolean;
+          method?: string;
+          org_id: string;
+          position?: number | null;
+          query: string;
+          screenshot_file_id?: string | null;
+          updated_at?: string | null;
+        };
+        Update: {
+          answer?: string | null;
+          brand_id?: string;
+          checked_at?: string;
+          created_at?: string;
+          created_by?: string | null;
+          engine?: string;
+          id?: string;
+          job_id?: string;
+          mentioned?: boolean;
+          method?: string;
+          org_id?: string;
+          position?: number | null;
+          query?: string;
+          screenshot_file_id?: string | null;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_visibility_checks_job_id_fkey";
+            columns: ["job_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_visibility_checks_org_id_brand_id_fkey";
+            columns: ["org_id", "brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "ai_visibility_checks_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_visibility_checks_screenshot_file_id_fkey";
+            columns: ["screenshot_file_id"];
+            isOneToOne: false;
+            referencedRelation: "files";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       ai_workers: {
         Row: {
           created_at: string;
@@ -1591,6 +1675,8 @@ export type Database = {
       };
       drafts: {
         Row: {
+          applied_at: string | null;
+          applied_by: string | null;
           brand_id: string;
           created_at: string;
           created_by: string | null;
@@ -1607,6 +1693,8 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          applied_at?: string | null;
+          applied_by?: string | null;
           brand_id: string;
           created_at?: string;
           created_by?: string | null;
@@ -1622,6 +1710,8 @@ export type Database = {
           updated_at?: string | null;
         };
         Update: {
+          applied_at?: string | null;
+          applied_by?: string | null;
           brand_id?: string;
           created_at?: string;
           created_by?: string | null;
@@ -1905,6 +1995,196 @@ export type Database = {
           },
         ];
       };
+      gbp_citations: {
+        Row: {
+          brand_id: string;
+          created_at: string;
+          created_by: string | null;
+          directory: string;
+          id: string;
+          job_id: string;
+          method: string;
+          note: string | null;
+          org_id: string;
+          other_name: string | null;
+          status: string;
+          updated_at: string | null;
+          url: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          brand_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          directory: string;
+          id?: string;
+          job_id: string;
+          method?: string;
+          note?: string | null;
+          org_id: string;
+          other_name?: string | null;
+          status?: string;
+          updated_at?: string | null;
+          url?: string | null;
+        };
+        Update: {
+          brand_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          directory?: string;
+          id?: string;
+          job_id?: string;
+          method?: string;
+          note?: string | null;
+          org_id?: string;
+          other_name?: string | null;
+          status?: string;
+          updated_at?: string | null;
+          url?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "gbp_citations_job_id_fkey";
+            columns: ["job_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "gbp_citations_org_id_brand_id_fkey";
+            columns: ["org_id", "brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "gbp_citations_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      gbp_profiles: {
+        Row: {
+          attributes: string[] | null;
+          brand_id: string;
+          created_at: string;
+          created_by: string | null;
+          description: string | null;
+          hours_status: string;
+          hours_text: string | null;
+          id: string;
+          job_id: string;
+          last_post_on: string | null;
+          name: string | null;
+          nap_address: string | null;
+          nap_name: string | null;
+          nap_phone: string | null;
+          newest_photo_on: string | null;
+          org_id: string;
+          photo_count: number | null;
+          position: number;
+          posts_never: boolean;
+          primary_category: string | null;
+          profile_url: string | null;
+          qa_status: string;
+          reply_rate_pct: number | null;
+          review_count: number | null;
+          review_rating: number | null;
+          reviews_90d: number | null;
+          secondary_categories: string[] | null;
+          services: string[] | null;
+          updated_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          attributes?: string[] | null;
+          brand_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          hours_status?: string;
+          hours_text?: string | null;
+          id?: string;
+          job_id: string;
+          last_post_on?: string | null;
+          name?: string | null;
+          nap_address?: string | null;
+          nap_name?: string | null;
+          nap_phone?: string | null;
+          newest_photo_on?: string | null;
+          org_id: string;
+          photo_count?: number | null;
+          position: number;
+          posts_never?: boolean;
+          primary_category?: string | null;
+          profile_url?: string | null;
+          qa_status?: string;
+          reply_rate_pct?: number | null;
+          review_count?: number | null;
+          review_rating?: number | null;
+          reviews_90d?: number | null;
+          secondary_categories?: string[] | null;
+          services?: string[] | null;
+          updated_at?: string | null;
+        };
+        Update: {
+          attributes?: string[] | null;
+          brand_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          description?: string | null;
+          hours_status?: string;
+          hours_text?: string | null;
+          id?: string;
+          job_id?: string;
+          last_post_on?: string | null;
+          name?: string | null;
+          nap_address?: string | null;
+          nap_name?: string | null;
+          nap_phone?: string | null;
+          newest_photo_on?: string | null;
+          org_id?: string;
+          photo_count?: number | null;
+          position?: number;
+          posts_never?: boolean;
+          primary_category?: string | null;
+          profile_url?: string | null;
+          qa_status?: string;
+          reply_rate_pct?: number | null;
+          review_count?: number | null;
+          review_rating?: number | null;
+          reviews_90d?: number | null;
+          secondary_categories?: string[] | null;
+          services?: string[] | null;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "gbp_profiles_job_id_fkey";
+            columns: ["job_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "gbp_profiles_org_id_brand_id_fkey";
+            columns: ["org_id", "brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "gbp_profiles_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       import_guard_signatures: {
         Row: {
           created_at: string;
@@ -1989,6 +2269,75 @@ export type Database = {
           },
           {
             foreignKeyName: "intake_checklists_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      job_files: {
+        Row: {
+          brand_id: string;
+          caption: string | null;
+          created_at: string;
+          created_by: string | null;
+          file_id: string;
+          id: string;
+          job_id: string;
+          org_id: string;
+          purpose: string;
+          updated_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          brand_id: string;
+          caption?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          file_id: string;
+          id?: string;
+          job_id: string;
+          org_id: string;
+          purpose: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          brand_id?: string;
+          caption?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          file_id?: string;
+          id?: string;
+          job_id?: string;
+          org_id?: string;
+          purpose?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "job_files_file_id_fkey";
+            columns: ["file_id"];
+            isOneToOne: true;
+            referencedRelation: "files";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "job_files_job_id_fkey";
+            columns: ["job_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "job_files_org_id_brand_id_fkey";
+            columns: ["org_id", "brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "job_files_org_id_fkey";
             columns: ["org_id"];
             isOneToOne: false;
             referencedRelation: "orgs";
@@ -2139,6 +2488,7 @@ export type Database = {
           id: string;
           offer: string;
           org_id: string;
+          parent_job_id: string | null;
           requires_client_approval: boolean;
           reviewer_user_id: string | null;
           scope: NonNullable<Json>;
@@ -2160,6 +2510,7 @@ export type Database = {
           id?: string;
           offer: string;
           org_id: string;
+          parent_job_id?: string | null;
           requires_client_approval?: boolean;
           reviewer_user_id?: string | null;
           scope?: NonNullable<Json>;
@@ -2180,6 +2531,7 @@ export type Database = {
           id?: string;
           offer?: string;
           org_id?: string;
+          parent_job_id?: string | null;
           requires_client_approval?: boolean;
           reviewer_user_id?: string | null;
           scope?: NonNullable<Json>;
@@ -2210,6 +2562,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "orgs";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "jobs_parent_same_org";
+            columns: ["org_id", "parent_job_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["org_id", "id"];
           },
         ];
       };
@@ -2944,6 +3303,7 @@ export type Database = {
         Args: { p_done: boolean; p_evidence?: string; p_job: string; p_key: string; p_list: string };
         Returns: Json;
       };
+      set_draft_applied: { Args: { p_applied: boolean; p_draft: string }; Returns: undefined };
       set_job_flags: {
         Args: {
           p_job: string;
@@ -2954,6 +3314,7 @@ export type Database = {
         Returns: Json;
       };
       setting_bool: { Args: { p_default: boolean; p_key: string; p_org: string }; Returns: boolean };
+      start_gbp_recheck: { Args: { p_job: string }; Returns: string };
       submit_form: {
         Args: {
           p_consent: boolean;

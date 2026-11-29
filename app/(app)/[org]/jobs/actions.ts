@@ -724,3 +724,33 @@ export async function saveRuleOverride(_prev: ActionState, formData: FormData): 
   refresh(org.slug);
   return ok("Rule saved for this org. New check runs use it.");
 }
+
+// ---------------------------------------------------------------------------
+// Slim 3: Google profile delivery and monthly re-check
+// ---------------------------------------------------------------------------
+/** "Marked as posted in Google": a job-side note on an approved draft. Nothing is sent to Google. */
+export async function setDraftApplied(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { org, allowed, supabase } = await ctx(formData, "jobs.write");
+  if (!allowed) return fail("Your role can't change this.");
+  const draftId = id(formData, "draft_id");
+  if (!draftId) return fail("Bad draft id.");
+  const applied = str(formData.get("applied")) === "true";
+  const { error } = await supabase.rpc("set_draft_applied", { p_draft: draftId, p_applied: applied });
+  const f = jobFail(error);
+  if (f) return f;
+  refresh(org.slug);
+  return ok(applied ? "Marked as posted in Google." : "Unmarked.");
+}
+
+/** Starts next month's re-check of a delivered Google profile job and opens it. */
+export async function startRecheck(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { org, allowed, supabase } = await ctx(formData, "jobs.write");
+  if (!allowed) return fail("Your role can't create jobs.");
+  const jobId = id(formData, "job_id");
+  if (!jobId) return fail("Bad job id.");
+  const { data: newId, error } = await supabase.rpc("start_gbp_recheck", { p_job: jobId });
+  const f = jobFail(error);
+  if (f) return f;
+  refresh(org.slug);
+  redirect(`/${org.slug}/jobs/${newId as string}`);
+}

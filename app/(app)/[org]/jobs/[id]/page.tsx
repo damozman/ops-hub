@@ -9,6 +9,9 @@ import { JobsNav } from "../jobs-nav";
 import { DeliverStep, DraftStep, IntakeStep, ReviewStep, type StepProps } from "./steps";
 import { JobDetails } from "./details";
 import { aiSettings, aiTasksForJob, listPrompts, workerConnected } from "@/server/ai/queries";
+import { listPostables } from "@/server/gbp/queries";
+import { createSupabaseServerClient } from "@/server/db/server-client";
+import Link from "next/link";
 
 // One job, four steps (docs/SLIM_PLAN.md, Slice 1): the current step's work and one next-step button.
 // The database stages, gates and every other move are under Details.
@@ -35,7 +38,16 @@ export default async function JobPage({ params }: PageProps<"/[org]/jobs/[id]">)
     cloudFallback: settings.cloudFallback,
     localOnly: job.client_accounts?.ai_policy === "local_only",
   };
-  const props: StepProps = { ctx, job, detail, gates, checks, twoPerson, slug, ai };
+  const supabase = await createSupabaseServerClient();
+  const [postables, { data: recheckChildren }, { data: parent }] = await Promise.all([
+    job.offer === "B" ? listPostables(id) : Promise.resolve([]),
+    supabase.from("jobs").select("id, title, stage").eq("parent_job_id", id).order("created_at", { ascending: false }),
+    job.parent_job_id
+      ? supabase.from("jobs").select("id, title").eq("id", job.parent_job_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const gbp = { postables, recheckChildren: recheckChildren ?? [] };
+  const props: StepProps = { ctx, job, detail, gates, checks, twoPerson, slug, ai, gbp };
   const step = stepOf(job.stage);
 
   return (
@@ -49,7 +61,20 @@ export default async function JobPage({ params }: PageProps<"/[org]/jobs/[id]">)
           <Badge data-testid="job-type">{jobTypeLabel(job.offer)}</Badge>
           <Badge data-testid="job-step">{stepLabel(job.stage)}</Badge>
         </div>
-        <p className="text-sm text-muted-foreground">{job.client_accounts?.companies?.name}</p>
+        <p className="text-sm text-muted-foreground">
+          {job.client_accounts?.companies?.name}
+          {parent && (
+            <>
+              {" · "}
+              <span data-testid="recheck-of">
+                Monthly re-check of{" "}
+                <Link href={`/${slug}/jobs/${parent.id}`} className="underline">
+                  {parent.title}
+                </Link>
+              </span>
+            </>
+          )}
+        </p>
       </div>
       <StepHeader stage={job.stage} />
       {step === "intake" && <IntakeStep {...props} />}

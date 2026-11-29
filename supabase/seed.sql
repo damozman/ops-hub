@@ -163,3 +163,41 @@ insert into public.job_items (id, org_id, job_id, kind, marketplace, external_re
    'TP-LOC-TEST-1', 'Trinity Paws Grooming, Fort Worth',
    '{"name": "Trinity Paws Grooming (fictional)", "phone": "+18175550102", "hours": "Tue-Sat 8:00-17:00", "categories": ["Pet groomer"]}',
    '30000000-0000-4000-8000-000000000001');
+
+-- ---------------------------------------------------------------------------
+-- Slim 3: a pre-filled manual Google profile audit for Trinity Paws (all fictional, 555 numbers).
+--   position 0 = the client, 1-3 = fictional competitors. Dates are relative so the demo stays realistic.
+-- ---------------------------------------------------------------------------
+insert into public.gbp_profiles (org_id, job_id, position, name, primary_category, secondary_categories, hours_status,
+  hours_text, services, description, photo_count, newest_photo_on, last_post_on, posts_never, qa_status, attributes,
+  review_count, review_rating, reviews_90d, reply_rate_pct, nap_name, nap_address, nap_phone, created_by) values
+  ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 0, 'Trinity Paws Grooming (fictional)',
+   'Pet groomer', '{}', 'partial', 'Tue-Sat 8:00-17:00 (no holiday hours)', array['Dog grooming', 'Nail trims'],
+   null, 6, current_date - 400, null, true, 'none', array['Wheelchair accessible entrance'],
+   23, 4.6, 2, 10, 'Trinity Paws Grooming', '100 Example St, Fort Worth, TX 76100', '(817) 555-0102',
+   '30000000-0000-4000-8000-000000000001'),
+  ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 1, 'Hound & Bubbles Spa (fictional)',
+   'Pet groomer', array['Pet supply store'], 'complete', 'Mon-Sat 7:00-18:00', array['Dog grooming', 'Cat grooming', 'Nail trims', 'Teeth brushing', 'De-shedding'],
+   'Full-service grooming for dogs and cats in west Fort Worth (fictional).', 84, current_date - 12, current_date - 5, false, 'present',
+   array['Wheelchair accessible entrance', 'Appointment required', 'Women-owned', 'Online appointments', 'Gender-neutral restroom'],
+   212, 4.8, 31, 90, 'Hound & Bubbles Spa', '200 Example Ave, Fort Worth, TX 76100', '(817) 555-0110',
+   '30000000-0000-4000-8000-000000000001'),
+  ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 2, 'Clip Joint Dog Salon (fictional)',
+   'Pet groomer', array['Dog day care center'], 'complete', 'Mon-Fri 8:00-17:00', array['Dog grooming', 'Bath and brush', 'Nail trims'],
+   'Neighborhood dog salon (fictional).', 37, current_date - 60, current_date - 40, false, 'thin',
+   array['Appointment required', 'Online appointments'],
+   96, 4.5, 12, 60, 'Clip Joint Dog Salon', '300 Example Blvd, Fort Worth, TX 76100', '(817) 555-0111',
+   '30000000-0000-4000-8000-000000000001'),
+  ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 3, 'Muddy Mutts Mobile (fictional)',
+   'Mobile pet grooming', '{}', 'partial', 'By appointment', array['Mobile grooming'],
+   null, 12, current_date - 200, null, true, 'none', null,
+   18, 4.2, 3, 0, 'Muddy Mutts Mobile', null, '(817) 555-0112',
+   '30000000-0000-4000-8000-000000000001');
+
+insert into public.gbp_citations (org_id, job_id, directory, status, url, note, created_by) values
+  ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 'google', 'match', null, null, '30000000-0000-4000-8000-000000000001'),
+  ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 'apple', 'missing', null, 'No Apple Maps listing found', '30000000-0000-4000-8000-000000000001'),
+  ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 'bing', 'match', null, null, '30000000-0000-4000-8000-000000000001'),
+  ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 'yelp', 'mismatch', null, 'Old phone number (817) 555-0199', '30000000-0000-4000-8000-000000000001'),
+  ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 'facebook', 'match', null, null, '30000000-0000-4000-8000-000000000001'),
+  ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 'bbb', 'unknown', null, null, '30000000-0000-4000-8000-000000000001');

@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
   // 127.0.0.1 (README step 6), so without this the dev server blocks the page's
   // client scripts there and buttons like "Set up authenticator app" do nothing.
   allowedDevOrigins: ["127.0.0.1"],
+  // Audit screenshots are uploaded through a server action (Slim 3). The org-job-files bucket caps files at 10 MB;
+  // this leaves room for the multipart overhead. The action checks size and type again before storing anything.
+  experimental: {
+    serverActions: { bodySizeLimit: "11mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

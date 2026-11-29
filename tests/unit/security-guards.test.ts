@@ -87,6 +87,20 @@ describe("security guards", () => {
     expect(offenders).toEqual([]);
   });
 
+  // Slim 3: the Google profile audit is manual. No Google Business Profile API, OAuth or googleapis until Google
+  // grants API access (docs/SLIM_PLAN.md, Deferred).
+  it("no Google Business Profile API client, Google OAuth or googleapis dependency", () => {
+    const pkg = JSON.parse(readFileSync("package.json", "utf8")) as Record<string, Record<string, string>>;
+    const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
+    expect(deps.filter((d) => /googleapis|google-auth|@google-cloud|mybusiness/i.test(d))).toEqual([]);
+    const offenders = [...appCode, ...walk("worker", [".mjs"])].filter((f) =>
+      /mybusiness[a-z]*\.googleapis\.com|businessprofile|accounts\.google\.com\/o\/oauth2|oauth2\.googleapis\.com/i.test(
+        readFileSync(f, "utf8"),
+      ),
+    );
+    expect(offenders).toEqual([]);
+  });
+
   it("no code calls Cal.com or references the AAFES pipeline", () => {
     const offenders = [...appCode, ...migrations, ...walk("worker", [".mjs", ".md"])].filter((f) =>
       /https?:\/\/[^\s'"`]*cal\.com|aafes-pim-pipeline/i.test(readFileSync(f, "utf8")),
