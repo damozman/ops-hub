@@ -374,6 +374,8 @@ export function asListingSource(data: unknown, fallbackTitle: string, ref: strin
 export function headerProblem(headers: string[]): string | null {
   if (headers.length > 200) return "The file has more than 200 columns.";
   if (headers.some((h) => h.length > 200)) return "A column name is longer than 200 characters.";
-  if (new Set(headers.map((h) => h.trim().toLowerCase())).size < headers.length) return "Column names must be unique.";
+  // Blank names don't count: Excel often saves empty trailing columns ("Title,SKU,,").
+  const named = headers.map((h) => h.trim().toLowerCase()).filter((h) => h !== "");
+  if (new Set(named).size < named.length) return "Column names must be unique.";
   return null;
 }

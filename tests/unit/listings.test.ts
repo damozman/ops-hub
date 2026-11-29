@@ -233,6 +233,7 @@ describe("review fixes", () => {
   it("N3: header rows must be unique, at most 200 columns, names at most 200 characters", () => {
     expect(headerProblem(["Title", "SKU"])).toBeNull();
     expect(headerProblem(["Title", "title "])).toBe("Column names must be unique.");
+    expect(headerProblem(["Title", "SKU", "", ""])).toBeNull(); // Excel's empty trailing columns
     expect(headerProblem(Array.from({ length: 201 }, (_, i) => `c${i}`))).toBe("The file has more than 200 columns.");
     expect(headerProblem(["x".repeat(201)])).toBe("A column name is longer than 200 characters.");
   });
