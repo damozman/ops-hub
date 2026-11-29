@@ -111,7 +111,7 @@ export async function getDraft(jobId: string, draftId: string) {
   if (!draft) return null;
   const { data: versions } = await supabase
     .from("draft_versions")
-    .select("id, version, content, content_hash, author_id, author_kind, created_at")
+    .select("id, version, content, content_hash, author_id, author_kind, ai_run_id, created_at")
     .eq("draft_id", draftId)
     .order("version", { ascending: false });
   const versionIds = (versions ?? []).map((v) => v.id);

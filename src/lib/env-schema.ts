@@ -13,6 +13,12 @@ export const serverEnvSchema = z.object({
   MAILPIT_URL: z.url().default("http://127.0.0.1:54324"),
   FORMS_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(1000).default(10),
   CRON_SECRET: z.string().min(32, "CRON_SECRET must be at least 32 characters").optional(),
+  // Slim 2 (AI drafting). All optional: without them the AI features say what is missing instead of failing.
+  TOKEN_HASH_PEPPER: z.string().min(32, "TOKEN_HASH_PEPPER must be at least 32 characters").optional(),
+  SUPABASE_JWT_SECRET: z.string().min(32, "SUPABASE_JWT_SECRET must be at least 32 characters").optional(),
+  AI_GATEWAY_API_KEY: z.string().min(1).optional(),
+  AI_GATEWAY_MODEL: z.string().min(1).optional(),
+  AI_GATEWAY_BASE_URL: z.url().default("https://ai-gateway.vercel.sh/v1"),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

@@ -47,6 +47,7 @@ export default async function OrgLayout({ children, params }: LayoutProps<"/[org
         { href: `/${slug}/settings/forms`, label: "Forms", show: canManageSettings },
         { href: `/${slug}/settings/import-guard`, label: "Import guard", show: canManageSettings },
         { href: `/${slug}/settings/checks`, label: "Checks", show: canManageChecks },
+        { href: `/${slug}/settings/ai`, label: "AI", show: canManageSettings },
       ],
     },
   ]

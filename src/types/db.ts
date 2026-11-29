@@ -68,6 +68,268 @@ export type Database = {
           },
         ];
       };
+      ai_runs: {
+        Row: {
+          brand_id: string;
+          cost_cents: number;
+          created_at: string;
+          created_by: string | null;
+          error: string | null;
+          id: string;
+          input_tokens: number | null;
+          latency_ms: number | null;
+          model: string;
+          org_id: string;
+          output_tokens: number | null;
+          prompt_version_id: string;
+          provider: string;
+          questions: NonNullable<Json>;
+          status: string;
+          task_id: string;
+          updated_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          brand_id: string;
+          cost_cents?: number;
+          created_at?: string;
+          created_by?: string | null;
+          error?: string | null;
+          id?: string;
+          input_tokens?: number | null;
+          latency_ms?: number | null;
+          model: string;
+          org_id: string;
+          output_tokens?: number | null;
+          prompt_version_id: string;
+          provider: string;
+          questions?: NonNullable<Json>;
+          status: string;
+          task_id: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          brand_id?: string;
+          cost_cents?: number;
+          created_at?: string;
+          created_by?: string | null;
+          error?: string | null;
+          id?: string;
+          input_tokens?: number | null;
+          latency_ms?: number | null;
+          model?: string;
+          org_id?: string;
+          output_tokens?: number | null;
+          prompt_version_id?: string;
+          provider?: string;
+          questions?: NonNullable<Json>;
+          status?: string;
+          task_id?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_runs_org_id_brand_id_fkey";
+            columns: ["org_id", "brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "ai_runs_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_runs_prompt_version_id_fkey";
+            columns: ["prompt_version_id"];
+            isOneToOne: false;
+            referencedRelation: "prompt_versions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_runs_task_id_fkey";
+            columns: ["task_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_tasks";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      ai_tasks: {
+        Row: {
+          attempts: number;
+          brand_id: string;
+          claimed_at: string | null;
+          claimed_by: string | null;
+          created_at: string;
+          created_by: string | null;
+          draft_id: string;
+          error: string | null;
+          finished_at: string | null;
+          id: string;
+          input: NonNullable<Json>;
+          job_id: string;
+          org_id: string;
+          prompt_version_id: string;
+          requested_by: string | null;
+          result_version_id: string | null;
+          status: string;
+          target: string;
+          updated_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempts?: number;
+          brand_id: string;
+          claimed_at?: string | null;
+          claimed_by?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          draft_id: string;
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          input: NonNullable<Json>;
+          job_id: string;
+          org_id: string;
+          prompt_version_id: string;
+          requested_by?: string | null;
+          result_version_id?: string | null;
+          status?: string;
+          target: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          attempts?: number;
+          brand_id?: string;
+          claimed_at?: string | null;
+          claimed_by?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          draft_id?: string;
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          input?: NonNullable<Json>;
+          job_id?: string;
+          org_id?: string;
+          prompt_version_id?: string;
+          requested_by?: string | null;
+          result_version_id?: string | null;
+          status?: string;
+          target?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_tasks_claimed_by_fkey";
+            columns: ["claimed_by"];
+            isOneToOne: false;
+            referencedRelation: "ai_workers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_tasks_draft_id_fkey";
+            columns: ["draft_id"];
+            isOneToOne: false;
+            referencedRelation: "drafts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_tasks_job_id_fkey";
+            columns: ["job_id"];
+            isOneToOne: false;
+            referencedRelation: "jobs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_tasks_org_id_brand_id_fkey";
+            columns: ["org_id", "brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "ai_tasks_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_tasks_prompt_version_id_fkey";
+            columns: ["prompt_version_id"];
+            isOneToOne: false;
+            referencedRelation: "prompt_versions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_tasks_result_version_id_fkey";
+            columns: ["result_version_id"];
+            isOneToOne: false;
+            referencedRelation: "draft_versions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      ai_workers: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          last_heartbeat_at: string | null;
+          models: string[];
+          name: string;
+          org_id: string;
+          token_id: string;
+          updated_at: string | null;
+          worker_version: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          last_heartbeat_at?: string | null;
+          models?: string[];
+          name: string;
+          org_id: string;
+          token_id: string;
+          updated_at?: string | null;
+          worker_version?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          last_heartbeat_at?: string | null;
+          models?: string[];
+          name?: string;
+          org_id?: string;
+          token_id?: string;
+          updated_at?: string | null;
+          worker_version?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_workers_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_workers_token_id_fkey";
+            columns: ["token_id"];
+            isOneToOne: true;
+            referencedRelation: "api_tokens";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       api_tokens: {
         Row: {
           allowed_brand_ids: string[] | null;
@@ -1305,6 +1567,13 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "draft_versions_ai_run_fk";
+            columns: ["ai_run_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_runs";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "draft_versions_draft_id_fkey";
             columns: ["draft_id"];
             isOneToOne: false;
@@ -2302,6 +2571,85 @@ export type Database = {
         };
         Relationships: [];
       };
+      prompt_templates: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          description: string;
+          draft_kind: string;
+          id: string;
+          key: string;
+          title: string;
+          updated_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          description?: string;
+          draft_kind: string;
+          id?: string;
+          key: string;
+          title: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          description?: string;
+          draft_kind?: string;
+          id?: string;
+          key?: string;
+          title?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [];
+      };
+      prompt_versions: {
+        Row: {
+          changelog: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          system_prompt: string;
+          template_id: string;
+          updated_at: string | null;
+          user_prompt: string;
+          version: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          changelog: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          system_prompt: string;
+          template_id: string;
+          updated_at?: string | null;
+          user_prompt: string;
+          version: number;
+        };
+        Update: {
+          changelog?: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          system_prompt?: string;
+          template_id?: string;
+          updated_at?: string | null;
+          user_prompt?: string;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "prompt_versions_template_id_fkey";
+            columns: ["template_id"];
+            isOneToOne: false;
+            referencedRelation: "prompt_templates";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       role_permissions: {
         Row: {
           created_at: string;
@@ -2442,6 +2790,64 @@ export type Database = {
     };
     Functions: {
       accept_my_invites: { Args: Record<PropertyKey, never>; Returns: number };
+      ai_cancel_task: { Args: { p_task: string }; Returns: undefined };
+      ai_cloud_complete: {
+        Args: {
+          p_content: Json;
+          p_error: string;
+          p_input_tokens?: number;
+          p_latency_ms?: number;
+          p_model: string;
+          p_output_tokens?: number;
+          p_questions: Json;
+          p_status: string;
+          p_task: string;
+        };
+        Returns: string;
+      };
+      ai_create_worker_token: { Args: { p_name: string; p_org: string; p_token_hash: string }; Returns: string };
+      ai_discard_empty_draft: { Args: { p_draft: string }; Returns: undefined };
+      ai_enqueue: {
+        Args: { p_draft: string; p_input: Json; p_prompt_version: string; p_target: string };
+        Returns: string;
+      };
+      ai_record_result: {
+        Args: {
+          p_content: Json;
+          p_error: string;
+          p_input_tokens: number;
+          p_latency_ms: number;
+          p_model: string;
+          p_output_tokens: number;
+          p_provider: string;
+          p_questions: Json;
+          p_status: string;
+          p_task: string;
+        };
+        Returns: string;
+      };
+      ai_worker_for_token: {
+        Args: { p_token_hash: string };
+        Returns: {
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          last_heartbeat_at: string | null;
+          models: string[];
+          name: string;
+          org_id: string;
+          token_id: string;
+          updated_at: string | null;
+          worker_version: string | null;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "ai_workers";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      ai_worker_fresh: { Args: { p_org: string }; Returns: boolean };
       app_audit: {
         Args: {
           p_action: string;
@@ -2564,6 +2970,23 @@ export type Database = {
       version_checks_ok: { Args: { p_version: string }; Returns: boolean };
       version_open_warning_count: { Args: { p_version: string }; Returns: number };
       version_warning_count: { Args: { p_version: string }; Returns: number };
+      worker_claim: { Args: { p_token_hash: string }; Returns: Json };
+      worker_complete: {
+        Args: {
+          p_content: Json;
+          p_error: string;
+          p_input_tokens?: number;
+          p_latency_ms?: number;
+          p_model: string;
+          p_output_tokens?: number;
+          p_questions: Json;
+          p_status: string;
+          p_task: string;
+          p_token_hash: string;
+        };
+        Returns: string;
+      };
+      worker_heartbeat: { Args: { p_models: string[]; p_token_hash: string; p_version: string }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;
