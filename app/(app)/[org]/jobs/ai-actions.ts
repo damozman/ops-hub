@@ -73,6 +73,7 @@ export async function draftWithAi(_prev: ActionState, formData: FormData): Promi
 
   // The draft: an existing one (redraft) or a new one of the prompt's type.
   let draftId = idOf(formData, "draft_id");
+  const createdHere = !draftId;
   let itemId = idOf(formData, "job_item_id");
   let currentContent: Json | null = null;
   if (draftId) {
@@ -179,6 +180,12 @@ export async function draftWithAi(_prev: ActionState, formData: FormData): Promi
     runChecks: async (versionId) => {
       await runChecksForVersion(versionId, { brandName });
     },
+    // A refused request shouldn't leave an empty draft behind (Jack's review of PR #8).
+    discardDraft: createdHere
+      ? async () => {
+          await supabase.rpc("ai_discard_empty_draft", { p_draft: draftId! });
+        }
+      : undefined,
   });
 
   revalidatePath(`/${org.slug}`, "layout");

@@ -374,6 +374,11 @@ begin
     raise exception 'Unknown AI target %.', p_target using errcode = '22023';
   end if;
 
+  -- A cloud call runs inside one server request. If that request died, its task would stay 'claimed' forever
+  -- (worker_claim only sweeps local tasks), so give up on cloud tasks older than 5 minutes first.
+  update public.ai_tasks set status = 'failed', finished_at = now(), error = 'Cloud AI did not finish.'
+  where draft_id = p_draft and target = 'cloud' and status = 'claimed' and claimed_at < now() - interval '5 minutes';
+
   if exists (select 1 from public.ai_tasks where draft_id = p_draft and status in ('queued', 'claimed')) then
     raise exception 'An AI draft is already being written for this draft.' using errcode = '23505';
   end if;
@@ -386,6 +391,32 @@ begin
   returning id into v_id;
   perform public.emit_event(d.org_id, 'ai.task_queued', 'draft', d.id, jsonb_build_object('task_id', v_id, 'target', p_target));
   return v_id;
+end;
+$$;
+
+-- "Draft with AI" creates the draft before queueing. If queueing is then refused, the app removes that draft again.
+-- Only an untouched draft qualifies: created by the caller in the last 10 minutes, with no versions and no AI tasks.
+create or replace function public.ai_discard_empty_draft(p_draft uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  d record;
+begin
+  select id, org_id, brand_id, created_by, created_at, current_version_id into d
+  from public.drafts where id = p_draft for update;
+  if not found or not public.has_perm(d.org_id, 'drafts.write') or not public.can_brand(d.org_id, d.brand_id) then
+    raise exception 'Not allowed.' using errcode = '42501';
+  end if;
+  if d.created_by is distinct from auth.uid() or d.created_at < now() - interval '10 minutes'
+     or d.current_version_id is not null
+     or exists (select 1 from public.draft_versions where draft_id = p_draft)
+     or exists (select 1 from public.ai_tasks where draft_id = p_draft) then
+    raise exception 'Only a new, empty draft you just created can be removed.' using errcode = '42501';
+  end if;
+  delete from public.drafts where id = p_draft;
 end;
 $$;
 
@@ -583,9 +614,9 @@ revoke execute on function public.ai_worker_fresh(uuid), public.ai_worker_for_to
   from public, anon, authenticated, service_role, svc_drafts, svc_worker;
 
 revoke execute on function public.ai_create_worker_token(uuid, text, text), public.ai_enqueue(uuid, uuid, text, jsonb),
-  public.ai_cancel_task(uuid) from public, anon, service_role, svc_drafts, svc_worker;
+  public.ai_cancel_task(uuid), public.ai_discard_empty_draft(uuid) from public, anon, service_role, svc_drafts, svc_worker;
 grant execute on function public.ai_create_worker_token(uuid, text, text), public.ai_enqueue(uuid, uuid, text, jsonb),
-  public.ai_cancel_task(uuid) to authenticated;
+  public.ai_cancel_task(uuid), public.ai_discard_empty_draft(uuid) to authenticated;
 
 revoke execute on function public.worker_heartbeat(text, text[], text), public.worker_claim(text),
   public.worker_complete(text, uuid, text, text, jsonb, jsonb, text, int, int, int),

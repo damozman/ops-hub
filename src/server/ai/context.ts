@@ -4,19 +4,24 @@ import type { AiDraftKind } from "./templates";
 // everything from the client or the web goes inside a <job_data> block that the system prompt says is data only.
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-// US-style and international phone numbers (7+ digits with common separators).
-const PHONE = /(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]?\d{3}[\s.-]?\d{3,4}\b/g;
+// Phone numbers as people write them: with separators or brackets ("(817) 555-1234", "817-555-1234",
+// "+44 20 7946 0958"), or in international form ("+15551234567"). A bare run of digits is NOT treated as a phone
+// number, so UPCs, GTINs and item numbers ("012345678905", "Item 100200300") reach the AI intact.
+const PHONE = /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\b\d{2,4}[\s.-])\d{2,4}[\s.-]\d{3,4}\b|\+\d{8,15}\b/g;
+// Fields that hold product identifiers: only emails are stripped from these.
+const IDENTIFIER_KEY = /^(upc|gtin|ean|isbn|sku|asin|mpn|model.*|part.*|item.*|.*_id)$/i;
 
 export function stripPii(text: string): string {
   return text.replace(EMAIL, "[email removed]").replace(PHONE, "[phone removed]");
 }
 
-/** stripPii on every string in a JSON value (keys kept). */
-export function stripPiiDeep(value: unknown): unknown {
-  if (typeof value === "string") return stripPii(value);
-  if (Array.isArray(value)) return value.map(stripPiiDeep);
+/** stripPii on every string in a JSON value (keys kept). Identifier fields keep their digits. */
+export function stripPiiDeep(value: unknown, key?: string): unknown {
+  if (typeof value === "string")
+    return key && IDENTIFIER_KEY.test(key) ? value.replace(EMAIL, "[email removed]") : stripPii(value);
+  if (Array.isArray(value)) return value.map((v) => stripPiiDeep(v, key));
   if (value && typeof value === "object")
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, stripPiiDeep(v)]));
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, stripPiiDeep(v, k)]));
   return value;
 }
 

@@ -2806,6 +2806,7 @@ export type Database = {
         Returns: string;
       };
       ai_create_worker_token: { Args: { p_name: string; p_org: string; p_token_hash: string }; Returns: string };
+      ai_discard_empty_draft: { Args: { p_draft: string }; Returns: undefined };
       ai_enqueue: {
         Args: { p_draft: string; p_input: Json; p_prompt_version: string; p_target: string };
         Returns: string;

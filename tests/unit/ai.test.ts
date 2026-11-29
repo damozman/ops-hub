@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildJobData, firstNameOnly, renderMessages, stripPii } from "@/server/ai/context";
+import { buildJobData, firstNameOnly, renderMessages, stripPii, stripPiiDeep } from "@/server/ai/context";
 import { decideRoute } from "@/server/ai/routing";
 import { requestAiDraft, type AiDeps } from "@/server/ai/request";
 import { outputJsonSchema, parseAiOutput } from "@/server/ai/templates";
@@ -14,6 +14,36 @@ describe("context: one job only, personal data stripped", () => {
     expect(stripPii("Call 817-555-0100 or (817) 555 0101, email casey@bluebonnet.example.test")).toBe(
       "Call [phone removed] or [phone removed], email [email removed]",
     );
+    expect(stripPii("Office +44 20 7946 0958, cell (817) 555-1234, intl +15551234567")).toBe(
+      "Office [phone removed], cell [phone removed], intl [phone removed]",
+    );
+  });
+
+  it("keeps UPCs, GTINs and item numbers (Jack's review of PR #8)", () => {
+    for (const s of ["012345678905", "00012345678905", "Item 100200300", "Model 4400-200", "Size 8 oz, 45 hours"])
+      expect(stripPii(s)).toBe(s);
+  });
+
+  it("strips only emails from identifier fields", () => {
+    expect(
+      stripPiiDeep({
+        upc: "012345678905",
+        gtin: "00012345678905",
+        sku: "BB-555-1234",
+        model_number: "817-555-1234",
+        item_id: "100-200-3000",
+        notes: "Call 817-555-1234 or a@b.example.test",
+        variants: [{ ean: "4006381333931", contact: "817-555-1234" }],
+      }),
+    ).toEqual({
+      upc: "012345678905",
+      gtin: "00012345678905",
+      sku: "BB-555-1234",
+      model_number: "817-555-1234",
+      item_id: "100-200-3000",
+      notes: "Call [phone removed] or [email removed]",
+      variants: [{ ean: "4006381333931", contact: "[phone removed]" }],
+    });
   });
 
   it("strips every string in the job data, but keeps a review's first name only", () => {
@@ -203,6 +233,32 @@ describe("requestAiDraft: a local_only client never reaches the cloud provider (
     expect(out.kind).toBe("error");
     expect(d.completeCloud).toHaveBeenCalledWith("t1", expect.objectContaining({ status: "invalid", content: null }));
     expect(d.runChecks).not.toHaveBeenCalled();
+  });
+
+  // Jack's review of PR #8: a refused request must not leave an empty draft behind.
+  it("removes the draft it created when queueing is refused", async () => {
+    const discardDraft = vi.fn(async () => {});
+    const { d } = deps({ enqueue: vi.fn(async () => ({ error: "Local AI is not connected." })), discardDraft });
+    const out = await requestAiDraft(
+      { aiPolicy: "default", useLocalAi: true, workerConnected: true, cloudFallback: false },
+      "gbp_post",
+      messages,
+      d,
+    );
+    expect(out).toEqual({ kind: "error", message: "Local AI is not connected." });
+    expect(discardDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the draft when queueing works", async () => {
+    const discardDraft = vi.fn(async () => {});
+    const { d } = deps({ discardDraft });
+    await requestAiDraft(
+      { aiPolicy: "default", useLocalAi: true, workerConnected: true, cloudFallback: false },
+      "gbp_post",
+      messages,
+      d,
+    );
+    expect(discardDraft).not.toHaveBeenCalled();
   });
 });
 

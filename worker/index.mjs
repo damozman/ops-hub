@@ -71,22 +71,31 @@ async function runTask(task) {
   if (isCloudModel(cfg.model)) return done({ error: "Cloud model tags are not allowed." });
   if (models.length && !models.includes(cfg.model))
     return done({ error: `The model ${cfg.model} isn't installed. Run: ollama pull ${cfg.model}` });
+  // Keep checking in while the model writes, so a long draft doesn't make local AI look disconnected
+  // (Ops Hub treats a worker as connected for 90 seconds after its last check-in).
+  const beat = setInterval(() => app("heartbeat", { models, version: VERSION }).catch(() => {}), 30_000);
+  let result;
   try {
+    // 9 minutes: under worker_claim's 10-minute reclaim, so a slow task is never handed out twice.
     const res = await fetch(`${cfg.ollamaUrl}/v1/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(buildChatRequest(task, cfg.model)),
-      signal: AbortSignal.timeout(10 * 60_000),
+      signal: AbortSignal.timeout(9 * 60_000),
     });
-    if (!res.ok) return done({ error: `Ollama answered ${res.status}.` });
-    const out = parseChatResponse(await res.json());
-    if (out.error) return done({ error: out.error });
-    return done({ output: out.text, input_tokens: out.inputTokens, output_tokens: out.outputTokens });
+    if (!res.ok) result = { error: `Ollama answered ${res.status}.` };
+    else {
+      const out = parseChatResponse(await res.json());
+      result = out.error
+        ? { error: out.error }
+        : { output: out.text, input_tokens: out.inputTokens, output_tokens: out.outputTokens };
+    }
   } catch (e) {
-    return done({
-      error: e?.name === "TimeoutError" ? "Ollama took longer than 10 minutes." : "Couldn't reach Ollama.",
-    });
+    result = { error: e?.name === "TimeoutError" ? "Ollama took longer than 9 minutes." : "Couldn't reach Ollama." };
+  } finally {
+    clearInterval(beat);
   }
+  return done(result);
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

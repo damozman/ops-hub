@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(67);
+select plan(78);
 
 -- Slim 2: Draft with AI. Tables, RLS per role, svc_worker's narrow surface, local_only never cloud.
 -- All data invented. Worker tokens here are fixed test hashes, not real tokens.
@@ -218,7 +218,19 @@ select lives_ok($$ select public.ai_enqueue(tests.d_a(), tests.pv('listing_copy'
   'cloud: allowed for a default client with the fallback on');
 select throws_ok($$ select public.ai_cloud_complete(tests.task(tests.d_a()), 'some/model', 'ok', '{"title": "x"}', '[]', null, 1, 1, 1) $$,
   '42501', null, 'cloud: a signed-in user cannot record the cloud result');
+-- A cloud call whose server request died leaves its task 'claimed'. Within 5 minutes it still blocks a second
+-- request; after that, the next request fails it and goes ahead (Jack's review of PR #8).
+select throws_ok($$ select public.ai_enqueue(tests.d_a(), tests.pv('listing_copy'), 'cloud', tests.input()) $$, '23505', null,
+  'cloud: a recent cloud task still blocks a second one');
 select tests.reset_role();
+update ai_tasks set claimed_at = now() - interval '6 minutes' where id = tests.task(tests.d_a());
+create temp table stuck on commit drop as select tests.task(tests.d_a()) as id;
+select tests.act_as(tests.u_partner());
+select lives_ok($$ select public.ai_enqueue(tests.d_a(), tests.pv('listing_copy'), 'cloud', tests.input()) $$,
+  'cloud: a stuck cloud task no longer blocks the draft');
+select tests.reset_role();
+select is((select status || ':' || error from ai_tasks where id = (select id from stuck)), 'failed:Cloud AI did not finish.',
+  'cloud: the stuck task is marked failed');
 -- The policy changes to local_only after queueing: the result is still refused.
 update client_accounts set ai_policy = 'local_only' where id = tests.acct_a();
 select tests.act_as_role('svc_worker');
@@ -243,6 +255,36 @@ select tests.act_as(tests.u_owner());
 select throws_ok($$ select public.worker_claim(tests.h1()) $$, '42501', null, 'users: cannot call worker_claim');
 select throws_ok($$ select public.worker_heartbeat(tests.h1(), '{}', 'x') $$, '42501', null, 'users: cannot call worker_heartbeat');
 select tests.reset_role();
+
+-- ===========================================================================
+-- Removing the empty draft a refused request created (Jack's review of PR #8)
+-- ===========================================================================
+select tests.act_as(tests.u_partner());
+insert into drafts (id, org_id, job_id, kind, title) values
+  ('87000000-0000-4000-8000-000000000010', tests.org_main(), tests.job_b(), 'gbp_post', 'Empty AI draft'),
+  ('87000000-0000-4000-8000-000000000011', tests.org_main(), tests.job_b(), 'gbp_post', 'Has content');
+insert into draft_versions (org_id, draft_id, content) values (tests.org_main(), '87000000-0000-4000-8000-000000000011', '{"body": "Written."}');
+select tests.act_as(tests.u_owner());
+insert into drafts (id, org_id, job_id, kind, title) values
+  ('87000000-0000-4000-8000-000000000012', tests.org_main(), tests.job_b(), 'gbp_post', 'Owner draft');
+select tests.act_as(tests.u_viewer());
+select throws_ok($$ select public.ai_discard_empty_draft('87000000-0000-4000-8000-000000000010') $$, '42501', null,
+  'discard: a viewer cannot remove drafts');
+select tests.act_as(tests.u_partner());
+select throws_ok($$ select public.ai_discard_empty_draft('87000000-0000-4000-8000-000000000011') $$, '42501', null,
+  'discard: a draft with content is kept');
+select throws_ok($$ select public.ai_discard_empty_draft('87000000-0000-4000-8000-000000000012') $$, '42501', null,
+  'discard: someone else''s draft is kept');
+select throws_ok($$ select public.ai_discard_empty_draft(tests.d_b2()) $$, '42501', null,
+  'discard: a draft with AI tasks is kept');
+select throws_ok($$ delete from drafts where id = '87000000-0000-4000-8000-000000000010' $$, '42501', null,
+  'discard: users still cannot delete drafts directly');
+select lives_ok($$ select public.ai_discard_empty_draft('87000000-0000-4000-8000-000000000010') $$,
+  'discard: the creator removes their new, empty draft');
+select tests.reset_role();
+select is((select count(*) from drafts where id = '87000000-0000-4000-8000-000000000010'), 0::bigint, 'discard: the draft is gone');
+select ok(exists (select 1 from audit_log where subject_type = 'drafts' and action = 'delete'
+                  and subject_id = '87000000-0000-4000-8000-000000000010'), 'discard: the removal is in audit_log');
 
 -- Defaults for a new org.
 insert into orgs (id, name, slug, created_by) values ('10000000-0000-4000-8000-0000000000ab', 'AI Org (fictional)', 'ai-org', tests.u_owner());

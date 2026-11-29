@@ -30,6 +30,8 @@ export type AiDeps = {
   cloud: CloudProvider | null;
   completeCloud(taskId: string, result: CloudResult): Promise<{ versionId: string | null } | { error: string }>;
   runChecks(versionId: string): Promise<void>;
+  /** Set when this request created the draft: removes it again if the AI task can't be queued. */
+  discardDraft?: () => Promise<void>;
 };
 
 export type AiOutcome =
@@ -52,7 +54,10 @@ export async function requestAiDraft(
   const input = taskInput(kind, messages);
 
   const queued = await deps.enqueue(decided.target, input);
-  if ("error" in queued) return { kind: "error", message: queued.error };
+  if ("error" in queued) {
+    await deps.discardDraft?.();
+    return { kind: "error", message: queued.error };
+  }
   if (decided.target === "local") return { kind: "queued", taskId: queued.taskId };
 
   // Cloud. Belt and braces: the route already refused local_only, and so does the database.

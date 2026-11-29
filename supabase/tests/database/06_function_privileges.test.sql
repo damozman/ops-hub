@@ -19,7 +19,7 @@ select set_eq(
         -- Phase 2 review fixes
         'set_job_flags',
         -- Slim 2 (AI drafting: each checks permission and brand itself)
-        'ai_create_worker_token', 'ai_enqueue', 'ai_cancel_task'],
+        'ai_create_worker_token', 'ai_enqueue', 'ai_cancel_task', 'ai_discard_empty_draft'],
   'authenticated can execute only the allow-listed SECURITY DEFINER functions');
 
 select is(
