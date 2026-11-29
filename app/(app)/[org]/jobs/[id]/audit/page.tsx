@@ -545,7 +545,26 @@ function ProfileForm({
           maxLength={5000}
           disabled={!editable}
         />
-        <LastTime value={last ? (last.description ? `${last.description.length} characters` : "none") : null} />
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="description_none"
+            defaultChecked={row?.description === ""}
+            disabled={!editable}
+          />{" "}
+          No description on the profile
+        </label>
+        <LastTime
+          value={
+            last
+              ? last.description === null
+                ? "not checked"
+                : last.description
+                  ? `${last.description.length} characters`
+                  : "none"
+              : null
+          }
+        />
       </Field>
       <div className="grid gap-3 sm:grid-cols-4">
         <Field id={f("photo_count")} label="Photos">

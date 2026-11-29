@@ -159,8 +159,11 @@ export function scoreGbp(input: {
   } else points.services = 8;
 
   // Description (12): present and within Google's 750 characters.
+  // null = not checked; "" = checked, and the profile has none.
   const desc = c.description?.trim() ?? "";
-  if (!desc) note("description", "missing", "red", 12, "No business description.", "gbp_description");
+  if (c.description === null)
+    note("description", "unchecked", "yellow", 12, "Description not checked.", "gbp_description");
+  else if (!desc) note("description", "missing", "red", 12, "No business description.", "gbp_description");
   else if (desc.length > 750) {
     points.description = 6;
     note(
@@ -319,12 +322,18 @@ export function scoreGbp(input: {
       );
   }
 
+  // An area that only lost points because nothing was checked is yellow ("not checked"), not red.
+  const areaColor = (key: AreaKey, pts: number, max: number): Color => {
+    const color = colorFor(pts, max);
+    const inArea = findings.filter((f) => f.area === key);
+    return color === "red" && inArea.length > 0 && inArea.every((f) => f.key.endsWith("unchecked")) ? "yellow" : color;
+  };
   const areas: AreaResult[] = AREAS.map((a) => ({
     key: a.key,
     label: a.label,
     max: a.max,
     points: points[a.key],
-    color: colorFor(points[a.key], a.max),
+    color: areaColor(a.key, points[a.key], a.max),
   }));
   const score = areas.reduce((n, a) => n + a.points, 0);
   const rank = { red: 0, yellow: 1, green: 2 };

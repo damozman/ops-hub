@@ -173,7 +173,7 @@ insert into public.gbp_profiles (org_id, job_id, position, name, primary_categor
   review_count, review_rating, reviews_90d, reply_rate_pct, nap_name, nap_address, nap_phone, created_by) values
   ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 0, 'Trinity Paws Grooming (fictional)',
    'Pet groomer', '{}', 'partial', 'Tue-Sat 8:00-17:00 (no holiday hours)', array['Dog grooming', 'Nail trims'],
-   null, 6, current_date - 400, null, true, 'none', array['Wheelchair accessible entrance'],
+   '', 6, current_date - 400, null, true, 'none', array['Wheelchair accessible entrance'],
    23, 4.6, 2, 10, 'Trinity Paws Grooming', '100 Example St, Fort Worth, TX 76100', '(817) 555-0102',
    '30000000-0000-4000-8000-000000000001'),
   ('10000000-0000-4000-8000-000000000001', '81000000-0000-4000-8000-000000000002', 1, 'Hound & Bubbles Spa (fictional)',

@@ -95,7 +95,8 @@ export async function saveProfile(_prev: ActionState, formData: FormData): Promi
     hours_status: hours.data,
     hours_text: text(formData.get("hours_text"), 1000),
     services: list(formData.get("services")),
-    description: text(formData.get("description"), 5000),
+    // Blank = not checked; the "no description" box records that the profile has none. Typed text always wins.
+    description: text(formData.get("description"), 5000) ?? (formData.get("description_none") === "on" ? "" : null),
     newest_photo_on: date(formData.get("newest_photo_on")),
     last_post_on: date(formData.get("last_post_on")),
     posts_never: formData.get("posts_never") === "on",
@@ -128,7 +129,8 @@ export async function saveProfile(_prev: ActionState, formData: FormData): Promi
 export async function removeCompetitor(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { org, allowed, supabase, job } = await jobCtx(formData);
   if (!allowed) return fail("Your role can't edit audits.");
-  if (!job) return fail("Job not found.");
+  if (!job || job.offer !== "B") return fail("Job not found.");
+  if (!OPEN_STAGES.includes(job.stage)) return fail("The audit is frozen once the job moves to review.");
   const position = Number(str(formData.get("position")));
   if (![1, 2, 3].includes(position)) return fail("Bad competitor.");
   const { error } = await supabase.from("gbp_profiles").delete().eq("job_id", job.id).eq("position", position);
@@ -236,7 +238,8 @@ export async function addSpotCheck(_prev: ActionState, formData: FormData): Prom
 export async function deleteSpotCheck(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { org, allowed, supabase, job } = await jobCtx(formData);
   if (!allowed) return fail("Your role can't edit audits.");
-  if (!job) return fail("Job not found.");
+  if (!job || job.offer !== "B") return fail("Job not found.");
+  if (!OPEN_STAGES.includes(job.stage)) return fail("The audit is frozen once the job moves to review.");
   const id = str(formData.get("check_id"));
   if (!uuid.safeParse(id).success) return fail("Bad id.");
   const { error } = await supabase.from("ai_visibility_checks").delete().eq("id", id).eq("job_id", job.id);

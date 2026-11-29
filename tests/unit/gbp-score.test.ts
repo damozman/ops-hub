@@ -51,7 +51,7 @@ const trinity: GbpProfileInput = {
   secondary_categories: [],
   hours_status: "partial",
   services: ["Dog grooming", "Nail trims"],
-  description: null,
+  description: "", // checked: the profile has no description
   photo_count: 6,
   newest_photo_on: "2025-10-26", // 400 days before asOf
   posts_never: true,
@@ -144,6 +144,39 @@ describe("Google profile score (gbp-manual-v1)", () => {
     expect(s.score).toBe(0);
     expect(s.findings.filter((f) => f.message.includes("not checked")).length).toBeGreaterThanOrEqual(10);
     expect(s.findings.every((f) => f.color !== "green")).toBe(true);
+    // Nothing checked is "not checked" (yellow), not "bad" (red).
+    expect(s.areas.every((a) => a.color === "yellow")).toBe(true);
+    expect(s.findings.every((f) => f.color === "yellow")).toBe(true);
+  });
+
+  it("tells 'not checked' apart from 'checked, there is none' (Jack's review of PR #9)", () => {
+    const unchecked = scoreGbp({ client: { ...perfect, description: null }, competitors: [], citations: [], asOf });
+    const none = scoreGbp({ client: { ...perfect, description: "" }, competitors: [], citations: [], asOf });
+    expect(byArea(unchecked).description).toBe(0);
+    expect(byArea(none).description).toBe(0);
+    expect(unchecked.findings.find((f) => f.area === "description")).toMatchObject({
+      key: "description.unchecked",
+      color: "yellow",
+      message: "Description not checked.",
+    });
+    expect(unchecked.areas.find((a) => a.key === "description")?.color).toBe("yellow");
+    expect(none.findings.find((f) => f.area === "description")).toMatchObject({
+      key: "description.missing",
+      color: "red",
+      message: "No business description.",
+    });
+    expect(none.areas.find((a) => a.key === "description")?.color).toBe("red");
+  });
+
+  it("an area with a real problem stays red even when part of it wasn't checked", () => {
+    // Photos: 0 photos (red) and the newest photo date not checked.
+    const s = scoreGbp({
+      client: { ...perfect, photo_count: 0, newest_photo_on: null },
+      competitors: [],
+      citations: [],
+      asOf,
+    });
+    expect(s.areas.find((a) => a.key === "photos")?.color).toBe("red");
   });
 
   it("description length: 750 is the limit, under 250 is short", () => {

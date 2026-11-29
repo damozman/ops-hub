@@ -53,6 +53,7 @@ test("manual Google profile audit, posted copy, and a monthly re-check", async (
   await client.getByLabel("Secondary categories").fill("none");
   await client.getByLabel("Hours", { exact: true }).selectOption("partial");
   await client.getByLabel("Services").fill("Dog grooming, Nail trims");
+  await client.getByLabel("No description on the profile").check(); // checked: there is none
   await client.getByLabel("Photos").fill("6");
   await client.getByLabel("Never posted").check();
   await client.getByLabel("Questions & answers").selectOption("none");

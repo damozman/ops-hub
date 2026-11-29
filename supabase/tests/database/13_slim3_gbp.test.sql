@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(52);
+select plan(54);
 
 -- Slim 3: manual Google profile audit. RLS per role on the new tables, answers freeze after delivery,
 -- the job-files bucket, "marked as posted in Google", and the monthly re-check. All data invented.
@@ -124,7 +124,15 @@ select tests.act_as_role('service_role');
 select throws_like($$ insert into job_files (org_id, brand_id, job_id, file_id, purpose)
                       values (tests.org_main(), tests.brand_369(), tests.job_b(), '88000000-0000-4000-8000-000000000003', 'audit_screenshot') $$,
   '%frozen%', 'job_files: no screenshots are attached after delivery');
+select tests.act_as(tests.u_brandlimited());
+delete from files where id = '88000000-0000-4000-8000-000000000001';
+select tests.act_as(tests.u_partner());
+delete from files where id = '88000000-0000-4000-8000-000000000001';
+select throws_ok($$ delete from job_files where file_id = '88000000-0000-4000-8000-000000000001' $$, '42501', null,
+  'job_files: users can''t delete screenshot links (no delete grant)');
 select tests.reset_role();
+select is((select count(*) from job_files where file_id = '88000000-0000-4000-8000-000000000001'), 1::bigint,
+  'files: a delivered job''s screenshot can''t be deleted (files or job_files)');
 update jobs set stage = 'drafts' where id = tests.job_b();
 
 -- ===========================================================================
