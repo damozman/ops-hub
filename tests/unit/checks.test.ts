@@ -284,3 +284,28 @@ describe("seed migration", () => {
     expect(JSON.parse(json)).toEqual(DEFAULT_RULES);
   });
 });
+
+// Jack's review of PR #10 (B1): import bookkeeping in source_data is not a product fact.
+describe("spec fidelity ignores import metadata", () => {
+  const imported = ctx({
+    kind: "listing",
+    marketplace: "shopify",
+    sourceData: {
+      specs: { "Battery life": "45 hours" },
+      row: 12,
+      file_id: "abcdef41-abcd-4bcd-abcd-abcdefabcdef",
+      specOrder: ["Battery life"],
+    },
+  });
+  const fidelity = (bullet: string) =>
+    runChecks({ title: "Lantern", bullets: [bullet], description: "A lantern." }, imported, DEFAULT_RULE_SET).filter(
+      (r) => r.rule_key === "spec.fidelity" && r.severity === "blocker",
+    ).length;
+
+  it.each(["12 lbs", "41 hours", "4 lbs"])("%s (only in the row number or file id) is a blocker", (bullet) => {
+    expect(fidelity(bullet)).toBe(1);
+  });
+  it("45 hours (in the specs) passes", () => {
+    expect(fidelity("45 hours")).toBe(0);
+  });
+});

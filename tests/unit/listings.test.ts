@@ -4,6 +4,7 @@ import {
   csvCell,
   exportRows,
   guessListingMapping,
+  headerProblem,
   jobListingScore,
   rowsToListings,
   scoreListing,
@@ -190,5 +191,49 @@ describe("CSV export", () => {
       ["=BB-1", "036000291452", "New title", "Bluebonnet", "18", "n1", "n2", "", "New", "soy"],
     ]);
     expect(toCsv(rows).split("\r\n")[1].startsWith("'=BB-1,036000291452,New title")).toBe(true);
+  });
+});
+
+// Jack's review of PR #10.
+describe("review fixes", () => {
+  const base: ListingSource = {
+    title: "Lantern",
+    description: "",
+    bullets: ["b1", "b2", "b3", "b4", "b5", "b6", "b7"],
+    brand: "",
+    price: "",
+    sku: "L-1",
+    gtin: "",
+    specs: {},
+    specOrder: [],
+    row: 2,
+  };
+
+  it("B2: the export keeps every bullet (7 bullets -> 7 columns)", () => {
+    const [header, row] = exportRows([{ source: base, approved: null }]);
+    expect(header).toContain("Bullet 7");
+    expect(header).not.toContain("Bullet 8");
+    expect(row[header.indexOf("Bullet 7")]).toBe("b7");
+  });
+
+  it("B2: at least 5 bullet columns, sized by approved bullets when present", () => {
+    const short = exportRows([{ source: { ...base, bullets: ["x"] }, approved: null }])[0];
+    expect(short.filter((h) => h.startsWith("Bullet "))).toHaveLength(5);
+    const approved = exportRows([
+      { source: { ...base, bullets: [] }, approved: { bullets: ["a", "b", "c", "d", "e", "f"] } },
+    ])[0];
+    expect(approved).toContain("Bullet 6");
+  });
+
+  it("N1: the row cap also applies without a trailing newline", () => {
+    expect(() => parseCsv("a\n1\n2", 2)).toThrow();
+    expect(parseCsv("a\n1\n", 2)).toEqual([["a"], ["1"]]);
+  });
+
+  it("N3: header rows must be unique, at most 200 columns, names at most 200 characters", () => {
+    expect(headerProblem(["Title", "SKU"])).toBeNull();
+    expect(headerProblem(["Title", "title "])).toBe("Column names must be unique.");
+    expect(headerProblem(Array.from({ length: 201 }, (_, i) => `c${i}`))).toBe("The file has more than 200 columns.");
+    expect(headerProblem(["x".repeat(201)])).toBe("A column name is longer than 200 characters.");
   });
 });

@@ -32,6 +32,8 @@ export function parseCsv(text: string, maxRows = 5000): string[][] {
   }
   row.push(field);
   if (row.some((f) => f.trim() !== "")) rows.push(row);
+  // The same cap when the last row has no trailing newline.
+  if (rows.length > maxRows) throw new Error(`CSV has more than ${maxRows - 1} data rows`);
   return rows;
 }
 
