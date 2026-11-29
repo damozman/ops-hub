@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(123);
+select plan(124);
 
 create function tests.job_a() returns uuid language sql immutable as $$ select '81000000-0000-4000-8000-000000000001'::uuid $$;
 create function tests.job_b() returns uuid language sql immutable as $$ select '81000000-0000-4000-8000-000000000002'::uuid $$;
@@ -15,6 +15,9 @@ begin
   return v;
 end $$;
 grant execute on function tests.new_version(uuid, jsonb) to authenticated;
+
+-- This file covers the two-person rule switched on (it is off by default since Slim 1; see 11_slim1).
+update settings set value = 'true' where org_id = tests.org_main() and key = 'two_person_rule';
 
 -- ===========================================================================
 -- canonical_hash
@@ -49,8 +52,8 @@ insert into jobs (org_id, client_account_id, offer, title) values (tests.org_mai
 select tests.reset_role();
 select is((select stage || ':' || brand_id::text from jobs where title = 'Spare job'), 'intake:' || tests.brand_fpd()::text,
   'jobs: new job starts in intake with the client account''s brand');
-select is((select jsonb_array_length(items) from intake_checklists where job_id = (select id from jobs where title = 'Spare job')), 6,
-  'jobs: a new job gets the 6 default intake items');
+select is((select jsonb_array_length(items) from intake_checklists where job_id = (select id from jobs where title = 'Spare job')), 4,
+  'jobs: a new job gets the 4 default intake items');
 
 -- ===========================================================================
 -- G1 intake -> audit
@@ -59,17 +62,17 @@ select tests.act_as(tests.u_partner());
 select throws_like($$ select public.transition_job(tests.job_a(), 'audit') $$, 'Gate G1 failed%', 'G1: refuses while intake items are open');
 select throws_like($$ select public.transition_job(tests.job_a(), 'drafts') $$, '%can''t move from intake to drafts%', 'moves: cannot skip stages');
 select tests.act_as(tests.u_viewer());
-select throws_ok($$ select public.set_checklist_item(tests.job_a(), 'intake', 'scope_set', true) $$, '42501', null, 'G1: a viewer cannot tick intake items');
+select throws_ok($$ select public.set_checklist_item(tests.job_a(), 'intake', 'goal_known', true) $$, '42501', null, 'G1: a viewer cannot tick intake items');
 select throws_ok($$ update intake_checklists set items = '[]' where job_id = tests.job_a() $$, '42501', null, 'G1: checklists are not directly writable');
 select tests.act_as(tests.u_partner());
 select lives_ok($$ select public.set_checklist_item(tests.job_a(), 'intake', k, true, 'evidence ' || k)
-                   from unnest(array['scope_set', 'brand_set', 'sensitivity_set', 'access_confirmed', 'owner_contact_set']) k $$,
-  'G1: operator ticks five items');
-select throws_like($$ select public.transition_job(tests.job_a(), 'audit') $$, '%Not done: Signed proposal%', 'G1: the error names the open item');
-select public.set_checklist_item(tests.job_a(), 'intake', 'contract_recorded', true, 'UPWORK-TEST-0001');
+                   from unnest(array['client_contact_set', 'goal_known', 'materials_ready']) k $$,
+  'G1: operator ticks three items');
+select throws_like($$ select public.transition_job(tests.job_a(), 'audit') $$, '%Not done: I noted whether%', 'G1: the error names the open item');
+select public.set_checklist_item(tests.job_a(), 'intake', 'sensitivity_noted', true, 'Public profile only');
 select tests.reset_role();
 select is((select (e ->> 'done_by')::uuid from intake_checklists, jsonb_array_elements(items) e
-           where job_id = tests.job_a() and e ->> 'key' = 'contract_recorded'), tests.u_partner(), 'G1: done_by is the user who ticked it');
+           where job_id = tests.job_a() and e ->> 'key' = 'sensitivity_noted'), tests.u_partner(), 'G1: done_by is the user who ticked it');
 select tests.act_as(tests.u_partner());
 select lives_ok($$ select public.transition_job(tests.job_a(), 'audit') $$, 'G1: passes once every item is done');
 select tests.reset_role();
@@ -140,7 +143,7 @@ select is((select status from drafts where id = '83000000-0000-4000-8000-0000000
 select is((select blocker_count || '/' || warning_count || '/' || passed from check_runs where id = (select r1 from runs)), '1/1/false', 'checks: counts stored');
 
 select tests.act_as(tests.u_partner());
-select throws_like($$ select public.transition_job(tests.job_a(), 'review') $$, 'Gate G3 failed%Wildflower listing%blockers%', 'G3: refuses a draft with blockers');
+select throws_like($$ select public.transition_job(tests.job_a(), 'review') $$, 'Gate G3 failed%Wildflower listing%red checks%', 'G3: refuses a draft with blockers');
 select throws_ok($$ select public.override_check_result((select id from check_results where check_run_id = (select r1 from runs) and severity = 'blocker'), 'Client confirmed by email') $$,
   '42501', null, 'G3: an operator cannot override a blocker');
 select tests.act_as(tests.u_owner());
@@ -167,9 +170,11 @@ select throws_ok($$ insert into approvals (org_id, brand_id, subject_type, subje
 select tests.act_as(tests.u_viewer());
 select throws_ok($$ select public.approve_subject('draft_version', (select v1 from v), 'approved') $$, '42501', null, 'approvals: a viewer cannot approve');
 select tests.act_as(tests.u_owner());
-select throws_like($$ select public.approve_subject('draft_version', (select v1 from v), 'approved') $$, '%1 warning(s). Confirm%',
-  'approvals: a version with warnings needs the acknowledgement');
-select lives_ok($$ select public.approve_subject('draft_version', (select v1 from v), 'approved', null, true) $$, 'two-person: the other human can approve');
+select throws_like($$ select public.approve_subject('draft_version', (select v1 from v), 'approved') $$, '%1 yellow check(s) without a reason%',
+  'approvals: a version with an open yellow check is refused');
+select lives_ok($$ select public.override_check_result((select id from check_results where check_run_id = (select r1 from runs) and severity = 'warning'), 'Brand name is in caps on purpose') $$,
+  'approvals: the owner dismisses the yellow check with a reason');
+select lives_ok($$ select public.approve_subject('draft_version', (select v1 from v), 'approved') $$, 'two-person: the other human can approve');
 select throws_ok($$ select public.approve_subject('draft_version', (select v2 from v), 'changes_requested') $$, '23514', null, 'approvals: changes requested needs a comment');
 select lives_ok($$ select public.approve_subject('draft_version', (select v2 from v), 'changes_requested', 'Add the delivery date') $$, 'approvals: owner requests changes');
 select throws_like($$ select public.transition_job(tests.job_a(), 'approved') $$, 'Gate G4 failed%Client note%changes requested%', 'G4: refuses when a draft has changes requested');
@@ -276,8 +281,8 @@ select throws_ok($$ update outbox_messages set body = 'changed' where id = '8400
 -- G5 approved -> delivered, G6 delivered -> upkeep
 -- ===========================================================================
 insert into outbox_messages (org_id, brand_id, job_id, channel, body) values (tests.org_main(), tests.brand_fpd(), tests.job_a(), 'manual', 'Upload flat file');
-select throws_like($$ select public.transition_job(tests.job_a(), 'delivered') $$, 'Gate G5 failed%Not done: Backup%outbox item%', 'G5: refuses with open checklist and outbox');
-select public.set_checklist_item(tests.job_a(), 'delivery', k, true) from unnest(array['backup_taken', 'deliverables_uploaded', 'client_notified']) k;
+select throws_like($$ select public.transition_job(tests.job_a(), 'delivered') $$, 'Gate G5 failed%Not done: I have a backup%outbox item%', 'G5: refuses with open checklist and outbox');
+select public.set_checklist_item(tests.job_a(), 'delivery', k, true) from unnest(array['backup_taken', 'deliverables_uploaded', 'client_notified', 'facts_verified', 'no_ranking_promises']) k;
 select throws_like($$ select public.transition_job(tests.job_a(), 'delivered') $$, 'Gate G5 failed%1 outbox item%', 'G5: refuses while an outbox item is unsettled');
 select throws_ok($$ select public.cancel_outbox((select id from outbox_messages where body = 'Upload flat file'), '') $$, '23514', null, 'outbox: cancelling needs a reason');
 select public.cancel_outbox((select id from outbox_messages where body = 'Upload flat file'), 'Done by hand in Seller Central');

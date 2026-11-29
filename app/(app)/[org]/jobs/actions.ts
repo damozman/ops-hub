@@ -10,6 +10,7 @@ import { fail, ok, optStr, str, type ActionState } from "@/server/crm/action-uti
 import { runChecksForVersion } from "@/server/checks/run";
 import { senderFor } from "@/server/outbox/sender";
 import { zonedTimeToUtc } from "@/lib/time";
+import { plainGateError } from "@/lib/job-steps";
 import type { Json } from "@/types/db";
 
 // Every action: signed-in + MFA, org membership (404 otherwise), a permission check here,
@@ -215,6 +216,128 @@ export async function transitionJob(_prev: ActionState, formData: FormData): Pro
   if (f) return f;
   refresh(org.slug);
   return ok(`Moved to ${to}.`);
+}
+
+// ---------------------------------------------------------------------------
+// The four-step path (docs/SLIM_PLAN.md, Slice 1). Each button runs the same database functions as the
+// Details panel (transition_job, approve_subject, set_checklist_item); nothing here bypasses a gate.
+// If a combined move stops partway, the job stays where it got to and the reason is shown.
+// ---------------------------------------------------------------------------
+async function move(supabase: Db, jobId: string, to: string): Promise<ActionState | null> {
+  const { error } = await supabase.rpc("transition_job", { p_job: jobId, p_to: to });
+  if (!error) return null;
+  if (error.code === "P0001" && error.message) return fail(plainGateError(error.message));
+  return jobFail(error);
+}
+
+async function jobStage(supabase: Db, orgId: string, jobId: string): Promise<string | null> {
+  const { data } = await supabase.from("jobs").select("stage").eq("id", jobId).eq("org_id", orgId).maybeSingle();
+  return data?.stage ?? null;
+}
+
+/** Intake -> Draft (G1). */
+export async function continueToDraft(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { org, allowed, supabase } = await ctx(formData, "jobs.transition");
+  if (!allowed) return fail("Your role can't move jobs.");
+  const jobId = id(formData, "job_id");
+  if (!jobId) return fail("Bad job id.");
+  if ((await jobStage(supabase, org.id, jobId)) !== "intake") return fail("This job is no longer in intake.");
+  const f = await move(supabase, jobId, "audit");
+  if (f) return f;
+  refresh(org.slug);
+  return ok("On to drafting.");
+}
+
+/** Draft -> Review: audit -> drafts (G2) if needed, then drafts -> review (G3). */
+export async function sendToReview(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { org, allowed, supabase } = await ctx(formData, "jobs.transition");
+  if (!allowed) return fail("Your role can't move jobs.");
+  const jobId = id(formData, "job_id");
+  if (!jobId) return fail("Bad job id.");
+  const stage = await jobStage(supabase, org.id, jobId);
+  if (stage !== "audit" && stage !== "drafts") return fail("This job is not in the Draft step.");
+  if (stage === "audit") {
+    const f = await move(supabase, jobId, "drafts");
+    if (f) return f;
+  }
+  const f = await move(supabase, jobId, "review");
+  refresh(org.slug);
+  return f ?? ok("Sent to review.");
+}
+
+const SELF_REVIEW = ["facts_verified", "no_ranking_promises"] as const;
+
+/**
+ * Review -> Deliver: ticks the self-review items, approves the current version of each in-scope draft
+ * (approve_subject logs approver, role, time and hash, and applies the two-person rule when it is on),
+ * then moves review -> approved (G4).
+ */
+export async function approveAndContinue(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { org, allowed, supabase } = await ctx(formData, "drafts.approve");
+  if (!allowed) return fail("Your role can't approve drafts.");
+  const [canMove, canWrite] = await Promise.all([hasPerm(org.id, "jobs.transition"), hasPerm(org.id, "jobs.write")]);
+  if (!canMove || !canWrite) return fail("Your role can't move jobs.");
+  const jobId = id(formData, "job_id");
+  if (!jobId) return fail("Bad job id.");
+  if ((await jobStage(supabase, org.id, jobId)) !== "review") return fail("This job is not in review.");
+
+  // Self-review: required when the job's delivery checklist has these items (jobs created since Slim 1).
+  const { data: list } = await supabase.from("delivery_checklists").select("items").eq("job_id", jobId).maybeSingle();
+  const items = (list?.items ?? []) as { key: string; done: boolean }[];
+  for (const key of SELF_REVIEW) {
+    const item = items.find((i) => i.key === key);
+    if (!item) continue;
+    if (formData.get(key) !== "on") return fail("Tick both self-review boxes before you approve.");
+    if (!item.done) {
+      const { error } = await supabase.rpc("set_checklist_item", {
+        p_job: jobId,
+        p_list: "delivery",
+        p_key: key,
+        p_done: true,
+      });
+      const f = jobFail(error);
+      if (f) return f;
+    }
+  }
+
+  const { data: drafts } = await supabase
+    .from("drafts")
+    .select("id, title, kind, status, current_version_id")
+    .eq("job_id", jobId)
+    .eq("in_scope", true)
+    .neq("status", "superseded")
+    .order("created_at");
+  if (!drafts?.length) return fail("There are no drafts to approve yet.");
+  const problems: string[] = [];
+  for (const d of drafts) {
+    if (d.status === "approved" || !d.current_version_id) continue;
+    const { error } = await supabase.rpc("approve_subject", {
+      p_subject_type: "draft_version",
+      p_subject_id: d.current_version_id,
+      p_decision: "approved",
+    });
+    if (error) {
+      const known = ["42501", "23514", "22023"].includes(error.code ?? "");
+      problems.push(known && error.message ? error.message : `"${d.title || d.kind}" could not be approved.`);
+    }
+  }
+  refresh(org.slug);
+  if (problems.length) return fail(problems.join(" "));
+  const f = await move(supabase, jobId, "approved");
+  return f ?? ok("Approved. On to delivery.");
+}
+
+/** Deliver: approved -> delivered (G5: approvals still current, delivery checklist done, outbox settled). */
+export async function markDelivered(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { org, allowed, supabase } = await ctx(formData, "jobs.transition");
+  if (!allowed) return fail("Your role can't move jobs.");
+  const jobId = id(formData, "job_id");
+  if (!jobId) return fail("Bad job id.");
+  if ((await jobStage(supabase, org.id, jobId)) !== "approved") return fail("This job is not ready to deliver.");
+  const f = await move(supabase, jobId, "delivered");
+  if (f) return f;
+  refresh(org.slug);
+  return ok("Delivered.");
 }
 
 // ---------------------------------------------------------------------------
@@ -448,9 +571,11 @@ export async function setDraftScope(_prev: ActionState, formData: FormData): Pro
   return ok("Saved.");
 }
 
+/** Red: owner/admin override with a reason. Yellow: anyone who can approve dismisses it with a reason. */
 export async function overrideCheck(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { org, allowed, supabase } = await ctx(formData, "checks.override");
-  if (!allowed) return fail("Only an owner or admin can override a check.");
+  const canAct = allowed || (await hasPerm(org.id, "drafts.approve"));
+  if (!canAct) return fail("Your role can't override or dismiss checks.");
   const resultId = id(formData, "result_id");
   if (!resultId) return fail("Bad result id.");
   const { error } = await supabase.rpc("override_check_result", {
@@ -460,7 +585,7 @@ export async function overrideCheck(_prev: ActionState, formData: FormData): Pro
   const f = jobFail(error);
   if (f) return f;
   refresh(org.slug);
-  return ok("Override recorded.");
+  return ok(str(formData.get("severity")) === "warning" ? "Dismissed. Your reason is saved." : "Override recorded.");
 }
 
 export async function decide(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -470,13 +595,12 @@ export async function decide(_prev: ActionState, formData: FormData): Promise<Ac
   const subjectType = str(formData.get("subject_type"));
   const decision = str(formData.get("decision"));
   if (!subjectId || !["draft_version", "outbox_message"].includes(subjectType)) return fail("Bad request.");
-  // Warnings don't block, but the approver must acknowledge them (BUILD_PLAN §3.5). approve_subject enforces it.
+  // Yellow checks don't block, but each one needs a dismissal reason first. approve_subject enforces it.
   const { error } = await supabase.rpc("approve_subject", {
     p_subject_type: subjectType,
     p_subject_id: subjectId,
     p_decision: decision,
     p_comment: optStr(formData.get("comment")) ?? undefined,
-    p_ack_warnings: formData.get("ack") === "on",
   });
   const f = jobFail(error);
   if (f) return f;

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { draftKindLabel, jobsContext } from "@/server/jobs/context";
-import { getDraft, getJob } from "@/server/jobs/queries";
-import { createSupabaseServerClient } from "@/server/db/server-client";
+import { getDraft, getJob, twoPersonRuleOn } from "@/server/jobs/queries";
+import { CHECK_COLORS } from "@/lib/job-steps";
 import { when } from "@/server/crm/context";
 import { ActionForm } from "@/components/action-form";
 import { Badge, Card, CardDescription, CardTitle } from "@/components/ui/card";
@@ -30,21 +30,16 @@ export default async function DraftPage({ params, searchParams }: PageProps<"/[o
   const current = versions.find((v) => v.id === draft.current_version_id) ?? null;
   const previous = current ? versions.find((v) => v.version === current.version - 1) : undefined;
   const run = current ? runs.find((r) => r.draft_version_id === current.id) : undefined;
+  const order: Record<string, number> = { blocker: 0, warning: 1, info: 2 };
   const results = (run?.check_results ?? [])
     .slice()
-    .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "blocker" ? -1 : 1));
+    .sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
   const openBlockers = results.filter((r) => r.severity === "blocker" && !r.override_by);
-  const warnings = results.filter((r) => r.severity === "warning");
+  const openWarnings = results.filter((r) => r.severity === "warning" && !r.override_by);
   const checksOk = !!run && openBlockers.length === 0;
 
-  const supabase = await createSupabaseServerClient();
-  const { data: twoPersonRow } = await supabase
-    .from("settings")
-    .select("value")
-    .eq("org_id", ctx.org.id)
-    .eq("key", "two_person_rule")
-    .maybeSingle();
-  const twoPerson = twoPersonRow?.value !== false;
+  // Off unless the org turned it on (Slim 1). A missing setting means off.
+  const twoPerson = await twoPersonRuleOn(ctx.org.id);
   const humanEditors = versions.filter((v) => v.author_kind === "user");
   const lastHuman = humanEditors[0]?.author_id;
   const iWroteIt = current?.author_id === ctx.session.userId || lastHuman === ctx.session.userId;
@@ -66,13 +61,15 @@ export default async function DraftPage({ params, searchParams }: PageProps<"/[o
   else if (job.stage !== "review") approveBlocked = `Approvals open when the job is in review (it is in ${job.stage}).`;
   else if (!current) approveBlocked = "There is no content to approve yet.";
   else if (!run) approveBlocked = "Checks have not run on this version.";
-  else if (!checksOk) approveBlocked = "This version has check blockers. Fix them or get an override.";
+  else if (!checksOk) approveBlocked = "This version has red checks. Fix them or get an owner override.";
+  else if (openWarnings.length > 0)
+    approveBlocked = `Dismiss each yellow check with a reason first (${openWarnings.length} left).`;
   else if (twoPerson && iWroteIt)
     approveBlocked = "Two-person rule: you wrote this version, so someone else approves it.";
 
   return (
     <div className="space-y-4">
-      <Link href={`/${slug}/jobs/${jobId}?tab=drafts`} className="text-sm text-muted-foreground underline">
+      <Link href={`/${slug}/jobs/${jobId}`} className="text-sm text-muted-foreground underline">
         ← {job.title}
       </Link>
       <div className="flex flex-wrap items-center gap-2">
@@ -123,40 +120,68 @@ export default async function DraftPage({ params, searchParams }: PageProps<"/[o
             <CardTitle>Checks</CardTitle>
             <CardDescription className="mt-1">
               {run
-                ? `${run.blocker_count} blocker(s), ${run.warning_count} warning(s) · rules ${run.rules_version} · ${when(run.created_at)}`
+                ? `Red must be fixed (or overridden by an owner with a reason). Yellow needs a short reason to dismiss. Checked ${when(run.created_at)}.`
                 : "Not run yet."}
             </CardDescription>
             <ul className="mt-3 space-y-2 text-sm">
               {run && results.length === 0 && (
-                <li className="text-emerald-700 dark:text-emerald-300">All checks passed.</li>
-              )}
-              {results.map((r) => (
-                <li key={r.id} className="rounded-md border border-border p-2" data-testid={`check-${r.severity}`}>
-                  <Badge className={r.severity === "blocker" ? "border-destructive/50 text-destructive" : ""}>
-                    {r.severity}
-                  </Badge>{" "}
-                  <span className="font-mono text-xs">{r.rule_key}</span> {r.message}
-                  {r.override_by && (
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      Overridden by {name(r.override_by)}: {r.override_reason}
-                    </div>
-                  )}
-                  {r.severity === "blocker" && !r.override_by && ctx.canOverride && (
-                    <ActionForm action={overrideCheck} submitLabel="Override" className="mt-2 flex items-center gap-2">
-                      <input type="hidden" name="org" value={slug} />
-                      <input type="hidden" name="result_id" value={r.id} />
-                      <Input
-                        name="reason"
-                        placeholder="Why this is OK (required)"
-                        aria-label="Override reason"
-                        className="h-8"
-                        required
-                        minLength={5}
-                      />
-                    </ActionForm>
-                  )}
+                <li className="text-emerald-700 dark:text-emerald-300" data-testid="checks-green">
+                  Green: every check passed.
                 </li>
-              ))}
+              )}
+              {results.map((r) => {
+                const color = CHECK_COLORS[r.severity as keyof typeof CHECK_COLORS] ?? CHECK_COLORS.info;
+                const canAct =
+                  !r.override_by &&
+                  ((r.severity === "blocker" && ctx.canOverride) ||
+                    (r.severity === "warning" && (ctx.canApprove || ctx.canOverride)));
+                return (
+                  <li
+                    key={r.id}
+                    className="rounded-md border border-border p-2"
+                    data-testid={`check-${r.severity}`}
+                    data-color={color.word.toLowerCase()}
+                  >
+                    <Badge
+                      className={
+                        r.severity === "blocker"
+                          ? "border-destructive/50 text-destructive"
+                          : r.severity === "warning"
+                            ? "border-amber-500/60 text-amber-700 dark:text-amber-300"
+                            : "border-emerald-500/50 text-emerald-700 dark:text-emerald-300"
+                      }
+                    >
+                      {color.word}
+                    </Badge>{" "}
+                    {r.message} <span className="font-mono text-xs text-muted-foreground">{r.rule_key}</span>
+                    {r.override_by && (
+                      <div className="mt-1 text-xs text-muted-foreground" data-testid="check-dismissed">
+                        {r.severity === "warning" ? "Dismissed" : "Overridden"} by {name(r.override_by)}:{" "}
+                        {r.override_reason}
+                      </div>
+                    )}
+                    {canAct && (
+                      <ActionForm
+                        action={overrideCheck}
+                        submitLabel={r.severity === "warning" ? "Dismiss" : "Override"}
+                        className="mt-2 flex items-center gap-2"
+                      >
+                        <input type="hidden" name="org" value={slug} />
+                        <input type="hidden" name="result_id" value={r.id} />
+                        <input type="hidden" name="severity" value={r.severity} />
+                        <Input
+                          name="reason"
+                          placeholder="Why this is OK (required)"
+                          aria-label={r.severity === "warning" ? "Dismiss reason" : "Override reason"}
+                          className="h-8"
+                          required
+                          minLength={5}
+                        />
+                      </ActionForm>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </Card>
 
@@ -182,11 +207,6 @@ export default async function DraftPage({ params, searchParams }: PageProps<"/[o
                   <input type="hidden" name="subject_type" value="draft_version" />
                   <input type="hidden" name="subject_id" value={current!.id} />
                   <input type="hidden" name="decision" value="approved" />
-                  {warnings.length > 0 && (
-                    <label className="flex items-center gap-2 text-xs">
-                      <input type="checkbox" name="ack" /> I read the {warnings.length} warning(s)
-                    </label>
-                  )}
                 </ActionForm>
                 <ActionForm action={decide} submitLabel="Request changes" className="space-y-2">
                   <input type="hidden" name="org" value={slug} />

@@ -24,7 +24,7 @@ export default async function OrgSettingsPage({ params }: PageProps<"/[org]/sett
         name={org.name}
         canRename={await hasPerm(org.id, "org.manage")}
         settings={{
-          two_person_rule: get("two_person_rule", true),
+          two_person_rule: get("two_person_rule", false),
           operator_can_approve: get("operator_can_approve", true),
           operator_can_release: get("operator_can_release", false),
         }}

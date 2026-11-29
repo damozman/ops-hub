@@ -158,8 +158,9 @@ test("cross-sell: winning an Offer A deal for a company with a street address cr
   // The board moves the card optimistically; wait for the saved row.
   await expect.poll(() => sql(`select status from deals where id = '${LONE_STAR_DEAL}'`)).toBe("won");
 
+  // The company-page card is hidden since Slim 1; the database trigger still creates the task.
   await page.goto(`/mosley-dev/crm/companies/${LONE_STAR}`);
-  await expect(page.getByTestId("cross-sell")).toContainText("Cross-sell: offer 369 local visibility");
+  await expect(page.getByTestId("cross-sell")).toHaveCount(0);
   expect(sql(`select count(*) from tasks where dedupe_key = 'xsell:A->B:${LONE_STAR}'`)).toBe("1");
   // Cross-sell creates a task only: nothing was queued in the outbox.
   expect(sql(`select count(*) from outbox_messages`)).toBe("0");

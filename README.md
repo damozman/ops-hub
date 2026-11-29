@@ -11,6 +11,8 @@ import guard, booking links, cross-sell suggestion tasks.
 Phase 2 (jobs): client accounts, jobs board, job pages with intake checklist and manual audits, drafts with immutable
 hashed versions and a word diff, a rules-as-data checks engine, review queue, two-person approvals, stage gates G1-G6
 enforced in Postgres ([ADR 0001](docs/adr/0001-stage-gates.md)), and an outbox with manual release only.
+Slim 1 ([docs/SLIM_PLAN.md](docs/SLIM_PLAN.md)): a four-step job page (Intake, Draft, Review, Deliver) with one
+next-step button, solo self-approval (two-person rule off by default), red/yellow/green checks, and a Home screen.
 
 ## Local setup
 

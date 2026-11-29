@@ -2454,13 +2454,7 @@ export type Database = {
         Returns: string;
       };
       approve_subject: {
-        Args: {
-          p_ack_warnings?: boolean;
-          p_comment?: string;
-          p_decision: string;
-          p_subject_id: string;
-          p_subject_type: string;
-        };
+        Args: { p_comment?: string; p_decision: string; p_subject_id: string; p_subject_type: string };
         Returns: string;
       };
       audit_actor_kind: { Args: Record<PropertyKey, never>; Returns: string };
@@ -2566,7 +2560,9 @@ export type Database = {
         Returns: Json;
       };
       transition_job: { Args: { p_job: string; p_override?: boolean; p_reason?: string; p_to: string }; Returns: Json };
+      two_person_rule_on: { Args: { p_org: string }; Returns: boolean };
       version_checks_ok: { Args: { p_version: string }; Returns: boolean };
+      version_open_warning_count: { Args: { p_version: string }; Returns: number };
       version_warning_count: { Args: { p_version: string }; Returns: number };
     };
     Enums: {

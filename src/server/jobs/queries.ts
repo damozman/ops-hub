@@ -178,3 +178,94 @@ export async function listCheckRules(orgId: string) {
     .order("rule_key");
   return data ?? [];
 }
+
+/** True only when the org has turned the two-person rule on (the default is off since Slim 1). */
+export async function twoPersonRuleOn(orgId: string): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("org_id", orgId)
+    .eq("key", "two_person_rule")
+    .maybeSingle();
+  return data?.value === true;
+}
+
+export type CheckSummary = { red: number; yellow: number; ran: boolean };
+
+/** Open red and yellow results on the latest check run of each version. */
+export async function checkSummaries(versionIds: string[]): Promise<Record<string, CheckSummary>> {
+  const out: Record<string, CheckSummary> = {};
+  if (versionIds.length === 0) return out;
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("check_runs")
+    .select("draft_version_id, created_at, check_results(severity, override_by)")
+    .in("draft_version_id", versionIds)
+    .order("created_at", { ascending: false });
+  for (const run of data ?? []) {
+    if (out[run.draft_version_id]) continue; // latest run only
+    const open = (run.check_results ?? []).filter((r) => !r.override_by);
+    out[run.draft_version_id] = {
+      ran: true,
+      red: open.filter((r) => r.severity === "blocker").length,
+      yellow: open.filter((r) => r.severity === "warning").length,
+    };
+  }
+  return out;
+}
+
+const OPEN_STAGES = ["intake", "audit", "drafts", "review", "approved", "upkeep"];
+
+/** Home: open jobs that are mine (assignee or reviewer) or unassigned. Due today or overdue first. */
+export async function homeJobs(orgId: string, userId: string, activeBrand: string | null) {
+  const supabase = await createSupabaseServerClient();
+  let q = supabase
+    .from("jobs")
+    .select("id, title, offer, stage, due_at, assignee_user_id, reviewer_user_id, client_accounts(companies(name))")
+    .eq("org_id", orgId)
+    .in("stage", OPEN_STAGES)
+    .or(`assignee_user_id.eq.${userId},reviewer_user_id.eq.${userId},assignee_user_id.is.null`)
+    .order("due_at", { ascending: true, nullsFirst: false })
+    .limit(100);
+  if (activeBrand) q = q.eq("brand_id", activeBrand);
+  const { data } = await q;
+  return data ?? [];
+}
+
+/** Home: in-scope drafts on open jobs that need a version, have red checks, or wait for review/approval. */
+export async function homeDrafts(orgId: string, activeBrand: string | null) {
+  const supabase = await createSupabaseServerClient();
+  let q = supabase
+    .from("drafts")
+    .select("id, kind, title, status, current_version_id, job_id, jobs!inner(title, stage)")
+    .eq("org_id", orgId)
+    .eq("in_scope", true)
+    .in("status", ["draft", "checks_failed", "ready_for_review", "changes_requested"])
+    .in("jobs.stage", ["audit", "drafts", "review"])
+    .order("created_at")
+    .limit(100);
+  if (activeBrand) q = q.eq("brand_id", activeBrand);
+  const { data } = await q;
+  return data ?? [];
+}
+
+export const FOLLOW_UP_STAGES = ["New lead", "Contacted", "Discovery booked", "Proposal sent"];
+
+/** Home: open deals in the early pipeline stages. RLS limits them to what the user may see. */
+export async function homeLeads(orgId: string, activeBrand: string | null) {
+  const supabase = await createSupabaseServerClient();
+  let q = supabase
+    .from("deals")
+    .select(
+      "id, title, value_cents, expected_close, updated_at, companies(name), pipeline_stages!inner(name, position)",
+    )
+    .eq("org_id", orgId)
+    .eq("status", "open")
+    .in("pipeline_stages.name", FOLLOW_UP_STAGES)
+    .order("updated_at", { ascending: true, nullsFirst: true })
+    .limit(50);
+  if (activeBrand) q = q.eq("brand_id", activeBrand);
+  const { data } = await q;
+  return data ?? [];
+}
