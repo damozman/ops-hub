@@ -336,7 +336,18 @@ export async function markDelivered(_prev: ActionState, formData: FormData): Pro
   if ((await jobStage(supabase, org.id, jobId)) !== "approved") return fail("This job is not ready to deliver.");
   const f = await move(supabase, jobId, "delivered");
   if (f) return f;
+  // Reports created for this job were delivered with it (the database stamps delivered_at / delivered_by).
+  const { error: repErr } = await supabase
+    .from("deliverables")
+    .update({ status: "delivered" })
+    .eq("job_id", jobId)
+    .eq("kind", "report_pdf")
+    .eq("status", "ready");
   refresh(org.slug);
+  if (repErr) {
+    console.error("marking reports delivered failed", repErr.code);
+    return ok("Delivered. The report couldn't be marked delivered; it still shows as ready.");
+  }
   return ok("Delivered.");
 }
 

@@ -98,3 +98,66 @@ export async function signedUrls(paths: string[], seconds = 3600): Promise<Recor
     (data ?? []).filter((d) => d.signedUrl && d.path).map((d) => [d.path!, d.signedUrl as string]),
   );
 }
+
+/** Stores a generated report PDF for a job (the caller checked jobs.write). Returns the files row id and path. */
+export async function storeJobPdf(opts: {
+  orgId: string;
+  brandId: string;
+  jobId: string;
+  userId: string;
+  sensitivity: "internal" | "client_confidential";
+  caption: string;
+  bytes: Uint8Array;
+}): Promise<StoredFile | { error: string }> {
+  const b = opts.bytes;
+  if (b.length < 5 || String.fromCharCode(b[0], b[1], b[2], b[3], b[4]) !== "%PDF-")
+    return { error: "The report isn't a PDF." };
+  if (b.length > MAX_SCREENSHOT_BYTES) return { error: "The report is larger than 10 MB." };
+  const admin = createSupabaseAdminClient();
+  const path = `${opts.orgId}/jobs/${opts.jobId}/reports/${randomUUID()}.pdf`;
+  const up = await admin.storage
+    .from(JOB_FILES_BUCKET)
+    .upload(path, b, { contentType: "application/pdf", upsert: false });
+  if (up.error) return { error: "Could not store the report." };
+  const { data: fileRow } = await admin
+    .from("files")
+    .insert({
+      org_id: opts.orgId,
+      bucket: JOB_FILES_BUCKET,
+      path,
+      mime: "application/pdf",
+      size: b.length,
+      sha256: createHash("sha256").update(b).digest("hex"),
+      kind: "report_pdf",
+      sensitivity: opts.sensitivity,
+      uploaded_by: opts.userId,
+      created_by: opts.userId,
+    })
+    .select("id")
+    .single();
+  if (!fileRow) {
+    await admin.storage.from(JOB_FILES_BUCKET).remove([path]);
+    return { error: "Could not record the report." };
+  }
+  const { error } = await admin.from("job_files").insert({
+    org_id: opts.orgId,
+    brand_id: opts.brandId,
+    job_id: opts.jobId,
+    file_id: fileRow.id,
+    purpose: "report_pdf",
+    caption: opts.caption.slice(0, 200),
+    created_by: opts.userId,
+  });
+  if (error) {
+    await discardJobFile(fileRow.id, path);
+    return { error: "Could not attach the report to the job." };
+  }
+  return { fileId: fileRow.id, path };
+}
+
+/** Removes a file the server just stored (storage object and files row; its job_files link cascades). */
+export async function discardJobFile(fileId: string, path: string) {
+  const admin = createSupabaseAdminClient();
+  await admin.from("files").delete().eq("id", fileId);
+  await admin.storage.from(JOB_FILES_BUCKET).remove([path]);
+}

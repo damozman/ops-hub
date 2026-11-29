@@ -7,6 +7,7 @@ import { CopyButton } from "@/components/copy-button";
 import { Badge, Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { draftKindLabel } from "@/server/jobs/context";
 import { setDraftApplied, startRecheck } from "../actions";
+import { createReport } from "./report-actions";
 
 const COLOR_CLASS = {
   green: "border-emerald-500/50 text-emerald-700 dark:text-emerald-300",
@@ -186,6 +187,55 @@ export function ListingSummaryCard({
             ? "Import the client's listing CSV, then score it. The score is needed before review."
             : `${itemCount} listings, not scored yet. The score is needed before review.`}
       </CardDescription>
+    </Card>
+  );
+}
+
+/** Deliver step: create the branded PDF report and download earlier ones. Creating it doesn't deliver the job. */
+export function ReportCard({
+  slug,
+  jobId,
+  stage,
+  reports,
+  canWrite,
+}: {
+  slug: string;
+  jobId: string;
+  stage: string;
+  reports: { id: string; file_id: string | null; status: string; created_at: string }[];
+  canWrite: boolean;
+}) {
+  return (
+    <Card data-testid="report-card">
+      <CardTitle>Client report</CardTitle>
+      <CardDescription className="mb-3 mt-1">
+        A branded PDF with the score, findings, before and after, what was done, and next steps. Built from the
+        job&apos;s data, not written by AI. Creating it doesn&apos;t mark the job delivered or send anything: you send
+        it yourself.
+      </CardDescription>
+      <ul className="mb-3 space-y-1 text-sm" data-testid="reports">
+        {reports.map((r) =>
+          r.file_id ? (
+            <li key={r.id} className="flex items-center gap-2" data-testid="report">
+              <a href={`/${slug}/jobs/${jobId}/report/${r.file_id}`} className="underline" download>
+                Download PDF
+              </a>
+              <span className="text-xs text-muted-foreground">created {when(r.created_at)}</span>
+              <Badge>{r.status}</Badge>
+            </li>
+          ) : null,
+        )}
+      </ul>
+      {canWrite && stage === "approved" && (
+        <ActionForm
+          action={createReport}
+          submitLabel={reports.length ? "Create a new report" : "Create report"}
+          pendingLabel="Building the PDF…"
+        >
+          <input type="hidden" name="org" value={slug} />
+          <input type="hidden" name="job_id" value={jobId} />
+        </ActionForm>
+      )}
     </Card>
   );
 }

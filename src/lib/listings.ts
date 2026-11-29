@@ -379,3 +379,22 @@ export function headerProblem(headers: string[]): string | null {
   if (new Set(named).size < named.length) return "Column names must be unique.";
   return null;
 }
+
+/** Plain labels for each listing finding type, for summaries that count findings across listings. */
+export const LISTING_FINDING_LABELS: Record<string, string> = {
+  "title.missing": "No title",
+  "title.too_long": "Title over 200 characters",
+  "title.short": "Title under 30 characters",
+  "title.no_brand": "Title doesn't include the brand",
+  "title.brand_unknown": "No brand to check the title against",
+  "bullets.none": "No bullet points",
+  "bullets.few": "Fewer than 5 bullet points",
+  "description.missing": "No description",
+  "description.short": "Description under 150 characters",
+  "ids.no_sku": "No SKU",
+  "ids.no_gtin": "No UPC/GTIN",
+  "ids.bad_gtin": "UPC/GTIN fails its check digit",
+  "brand.missing": "No brand",
+  "price.missing": "No price",
+  "price.invalid": "Price isn't a number above zero",
+};

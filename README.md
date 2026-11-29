@@ -20,6 +20,8 @@ scored 0-100 with a published rubric and fix list, "marked as posted in Google",
 comparison.
 Slim 4: listing CSV import (import guard first, column mapping saved per client), a 0-100 score per row,
 customer questions for every missing fact, and a CSV export of approved listings with formula-injection escaping.
+Slim 5: a one-click branded PDF report for Google profile and listing jobs, written in code from the job's data, stored
+as a report deliverable.
 
 ## Local setup
 
