@@ -263,18 +263,20 @@ export type ExportItem = {
 };
 
 /** The clean export: approved text where approved, the client's own facts for everything else. */
-export function exportRows(items: ExportItem[], maxBullets = 5): string[][] {
+export function exportRows(items: ExportItem[], maxBullets?: number): string[][] {
+  // As many bullet columns as the longest listing needs (at least 5), so no client bullet is dropped.
+  const nB = maxBullets ?? Math.max(5, ...items.map((i) => (i.approved?.bullets ?? i.source.bullets).length));
   // Spec columns in the client's own file order.
   const specNames = [
     ...new Set(items.flatMap((i) => (i.source.specOrder.length ? i.source.specOrder : Object.keys(i.source.specs)))),
   ];
   const header = ["SKU", "UPC/GTIN", "Title", "Brand", "Price"]
-    .concat(Array.from({ length: maxBullets }, (_, i) => `Bullet ${i + 1}`))
+    .concat(Array.from({ length: nB }, (_, i) => `Bullet ${i + 1}`))
     .concat(["Description"], specNames);
   const body = items.map(({ source: s, approved: a }) => {
     const bullets = a?.bullets ?? s.bullets;
     return [s.sku, s.gtin, a?.title ?? s.title, s.brand, s.price]
-      .concat(Array.from({ length: maxBullets }, (_, i) => bullets[i] ?? ""))
+      .concat(Array.from({ length: nB }, (_, i) => bullets[i] ?? ""))
       .concat(
         [a?.description ?? s.description],
         specNames.map((n) => s.specs[n] ?? ""),
@@ -366,4 +368,14 @@ export function asListingSource(data: unknown, fallbackTitle: string, ref: strin
     specOrder: Object.keys(d).filter((k) => !known.has(k)),
     row: 0,
   };
+}
+
+/** Refuses header rows the mapping can't handle safely. Null when the headers are fine. */
+export function headerProblem(headers: string[]): string | null {
+  if (headers.length > 200) return "The file has more than 200 columns.";
+  if (headers.some((h) => h.length > 200)) return "A column name is longer than 200 characters.";
+  // Blank names don't count: Excel often saves empty trailing columns ("Title,SKU,,").
+  const named = headers.map((h) => h.trim().toLowerCase()).filter((h) => h !== "");
+  if (new Set(named).size < named.length) return "Column names must be unique.";
+  return null;
 }

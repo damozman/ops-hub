@@ -13,6 +13,7 @@ import {
   LISTING_RUBRIC,
   asListingSource,
   guessListingMapping,
+  headerProblem,
   jobListingScore,
   mappingFromRoles,
   rowsToListings,
@@ -82,13 +83,22 @@ export async function previewListingImport(_prev: ListingPreview, formData: Form
 
   const bytes = Buffer.from(await file.arrayBuffer());
   let rows: string[][];
+  let text: string;
   try {
-    rows = parseCsv(bytes.toString("utf8"), MAX_ROWS + 1);
+    // Strict UTF-8: a file saved in another encoding would otherwise import garbled characters silently.
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return { status: "error", message: "Save the file as CSV UTF-8." };
+  }
+  try {
+    rows = parseCsv(text, MAX_ROWS + 1);
   } catch {
     return { status: "error", message: `Listing imports are limited to ${MAX_ROWS} rows per file.` };
   }
   if (rows.length < 2) return { status: "error", message: "The CSV needs a header row and at least one data row." };
   const headers = rows[0].map((h) => h.trim());
+  const problem = headerProblem(headers);
+  if (problem) return { status: "error", message: problem };
 
   const matched = await guardMatch(supabase, org.id, headers);
   if (matched) {
@@ -193,6 +203,7 @@ export async function runListingImport(_prev: ListingResult, formData: FormData)
   if (dl.error || !dl.data) return { status: "error", message: "Could not read the stored file." };
   const rows = parseCsv(await dl.data.text(), MAX_ROWS + 1);
   const headers = rows[0].map((h) => h.trim());
+  if (headerProblem(headers)) return { status: "error", message: "Upload the file again." };
   if (await guardMatch(supabase, org.id, headers))
     return { status: "error", message: "This file now matches a protected template and can't be imported." };
 
@@ -224,7 +235,7 @@ export async function runListingImport(_prev: ListingResult, formData: FormData)
         source_data: { ...l, file_id: fileId } as unknown as { [key: string]: Json },
       })),
     );
-    if (error) return { status: "error", message: error.message ?? "Import failed. Nothing was imported." };
+    if (error) return { status: "error", message: "Import failed. Nothing was imported." };
   }
 
   const saveAs = String(formData.get("save_mapping_as") ?? "")

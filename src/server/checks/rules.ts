@@ -259,7 +259,14 @@ export const RULES: Record<string, RuleImpl> = {
     const units = strList(params.units);
     if (!units.length) return [];
     const source = new Set<string>();
-    for (const s of flattenStrings(ctx.sourceData)) for (const n of numbersIn(s)) source.add(n);
+    // Import bookkeeping (spreadsheet row, file id, spec column order) isn't a product fact: a draft saying "12 oz"
+    // on row 12 must not pass because of the row number.
+    const META = new Set(["row", "file_id", "specOrder"]);
+    const sd =
+      ctx.sourceData && typeof ctx.sourceData === "object" && !Array.isArray(ctx.sourceData)
+        ? Object.fromEntries(Object.entries(ctx.sourceData as Record<string, unknown>).filter(([k]) => !META.has(k)))
+        : ctx.sourceData;
+    for (const s of flattenStrings(sd)) for (const n of numbersIn(s)) source.add(n);
     const re = new RegExp(`(\\d[\\d,]*(?:\\.\\d+)?)\\s?(?:${units.join("|")})(?![\\p{L}])`, "giu");
     const hits: Hit[] = [];
     for (const f of fieldsOf(content, params)) {
