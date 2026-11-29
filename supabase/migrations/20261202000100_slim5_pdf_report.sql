@@ -47,3 +47,40 @@ $$;
 create trigger deliverables_report_guard before insert or update of kind, file_id, job_id on public.deliverables
   for each row execute function public.deliverable_report_guard();
 revoke execute on function public.deliverable_report_guard() from public, anon, authenticated, service_role, svc_drafts, svc_worker;
+
+-- A report deliverable is the record of what the client was given, so it freezes with the job. Once the job is
+-- delivered (or later), the only change allowed is ready -> delivered, which stamps who and when. No deletes then.
+create or replace function public.deliverable_report_freeze()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_stage text;
+begin
+  if coalesce(new.kind, old.kind) <> 'report_pdf' and old.kind is distinct from 'report_pdf' then
+    return coalesce(new, old);
+  end if;
+  if tg_op = 'UPDATE' and new.status = 'delivered' and old.status is distinct from 'delivered' then
+    new.delivered_at := now();
+    new.delivered_by := auth.uid();
+  end if;
+  select stage into v_stage from public.jobs where id = coalesce(new.job_id, old.job_id);
+  if v_stage in ('delivered', 'upkeep', 'closed', 'cancelled') and public.is_api_role() then
+    if tg_op = 'DELETE' then
+      raise exception 'This report was delivered with the job and is kept as a record.' using errcode = '42501';
+    end if;
+    if not (old.status = 'ready' and new.status = 'delivered'
+            and (new.kind, new.file_id, new.job_id) is not distinct from (old.kind, old.file_id, old.job_id)) then
+      raise exception 'This report was delivered with the job and can''t change.' using errcode = '42501';
+    end if;
+  end if;
+  return coalesce(new, old);
+end;
+$$;
+create trigger deliverables_report_freeze before update or delete on public.deliverables
+  for each row execute function public.deliverable_report_freeze();
+revoke execute on function public.deliverable_report_freeze() from public, anon, authenticated, service_role, svc_drafts, svc_worker;
+
+-- The server may remove a report it just stored if recording it fails (no orphan files). Users still can't.
+grant delete on public.files to service_role;

@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(11);
+select plan(15);
 
 -- Slim 5: report PDFs. The server stores the file and records a report_pdf deliverable; report files follow the job's
 -- brand and can't be deleted by users; a report deliverable must point at a report file on the same job.
@@ -47,11 +47,23 @@ select is((select count(*) from files where kind = 'report_pdf'), 2::bigint, 'fi
 select is((select array_to_string(allowed_mime_types, ',') from storage.buckets where id = 'org-job-files'),
   'image/jpeg,image/png,image/webp,application/pdf', 'storage: org-job-files accepts PDFs');
 
--- Marking delivered: users may update the status (the app does this when the job is delivered).
+-- Marking delivered happens once the job is delivered (Mark delivered). After that the report record is frozen.
+update jobs set stage = 'delivered' where id = tests.job_b();
 select tests.act_as(tests.u_partner());
-update deliverables set status = 'delivered' where kind = 'report_pdf';
+select lives_ok($$ update deliverables set status = 'delivered' where kind = 'report_pdf' $$,
+  'deliverables: on a delivered job, ready -> delivered is allowed');
 select tests.reset_role();
-select is((select status from deliverables where kind = 'report_pdf'), 'delivered', 'deliverables: an operator marks the report delivered');
+select is((select status || ':' || (delivered_at is not null)::text || ':' || delivered_by::text from deliverables where kind = 'report_pdf'),
+  'delivered:true:' || tests.u_partner()::text, 'deliverables: the database stamps who and when');
+select tests.act_as(tests.u_partner());
+select throws_ok($$ update deliverables set status = 'ready' where kind = 'report_pdf' $$, '42501', null,
+  'deliverables: a delivered report can''t go back to ready');
+select throws_ok($$ update deliverables set kind = 'other' where kind = 'report_pdf' $$, '42501', null,
+  'deliverables: a delivered report can''t change kind');
+select tests.act_as_role('service_role');
+select throws_ok($$ delete from deliverables where kind = 'report_pdf' $$, '42501', null,
+  'deliverables: not even the server can delete a delivered report');
+select tests.reset_role();
 
 select * from finish();
 rollback;

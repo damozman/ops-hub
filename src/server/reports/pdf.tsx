@@ -5,6 +5,9 @@ import { longDate, type ReportModel, type Section } from "./model";
 // Lays out a ReportModel as a PDF. Built-in fonts only (no downloads, no outbound calls), no images, no tracking.
 // All text is passed as plain strings; nothing in a finding or draft is interpreted as markup.
 
+/** Before/after pairs up to this many characters per side sit side by side; longer ones are stacked. */
+export const SIDE_BY_SIDE_MAX = 1200;
+
 function styles(accent: string) {
   return StyleSheet.create({
     page: {
@@ -45,6 +48,7 @@ function styles(accent: string) {
     baCol: { flex: 1, borderWidth: 1, borderColor: "#d0d7de", padding: 6, marginRight: 6 },
     baLabel: { fontFamily: "Helvetica-Bold", marginBottom: 4 },
     baTag: { fontSize: 8, color: "#6b7280", textTransform: "uppercase", marginBottom: 2 },
+    baStacked: { borderLeftWidth: 2, borderLeftColor: "#d0d7de", paddingLeft: 6, marginBottom: 8, lineHeight: 1.35 },
     note: { fontSize: 8.5, color: "#57606a", fontFamily: "Helvetica-Oblique", marginTop: 3, lineHeight: 1.35 },
     footer: {
       position: "absolute",
@@ -97,21 +101,39 @@ function SectionView({ s, st }: { s: Section; st: ReturnType<typeof styles> }) {
           ))}
         </View>
       )}
-      {(s.beforeAfter ?? []).map((b, i) => (
-        <View key={i} wrap={false}>
-          <Text style={st.baLabel}>{b.label}</Text>
-          <View style={st.baRow}>
-            <View style={st.baCol}>
-              <Text style={st.baTag}>Before</Text>
-              <Text>{b.before}</Text>
-            </View>
-            <View style={st.baCol}>
-              <Text style={st.baTag}>After</Text>
-              <Text>{b.after}</Text>
+      {(s.beforeAfter ?? []).map((b, i) =>
+        // Short pairs sit side by side and stay together (they always fit on a page). Long ones are stacked, Before
+        // then After, so the text can break across pages: a side-by-side row taller than a page is cut off, not split.
+        Math.max(b.before.length, b.after.length) <= SIDE_BY_SIDE_MAX ? (
+          <View key={i} wrap={false}>
+            <Text style={st.baLabel}>{b.label}</Text>
+            <View style={st.baRow}>
+              <View style={st.baCol}>
+                <Text style={st.baTag}>Before</Text>
+                <Text>{b.before}</Text>
+              </View>
+              <View style={st.baCol}>
+                <Text style={st.baTag}>After</Text>
+                <Text>{b.after}</Text>
+              </View>
             </View>
           </View>
-        </View>
-      ))}
+        ) : (
+          <View key={i}>
+            <Text style={st.baLabel} minPresenceAhead={60}>
+              {b.label}
+            </Text>
+            <Text style={st.baTag} minPresenceAhead={40}>
+              Before
+            </Text>
+            <Text style={st.baStacked}>{b.before}</Text>
+            <Text style={st.baTag} minPresenceAhead={40}>
+              After
+            </Text>
+            <Text style={st.baStacked}>{b.after}</Text>
+          </View>
+        ),
+      )}
       {s.note && !s.table ? <Text style={st.note}>{s.note}</Text> : null}
     </View>
   );

@@ -148,6 +148,16 @@ export async function storeJobPdf(opts: {
     caption: opts.caption.slice(0, 200),
     created_by: opts.userId,
   });
-  if (error) return { error: "Could not attach the report to the job." };
+  if (error) {
+    await discardJobFile(fileRow.id, path);
+    return { error: "Could not attach the report to the job." };
+  }
   return { fileId: fileRow.id, path };
+}
+
+/** Removes a file the server just stored (storage object and files row; its job_files link cascades). */
+export async function discardJobFile(fileId: string, path: string) {
+  const admin = createSupabaseAdminClient();
+  await admin.from("files").delete().eq("id", fileId);
+  await admin.storage.from(JOB_FILES_BUCKET).remove([path]);
 }

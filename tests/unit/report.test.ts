@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   SPOT_CHECK_NOTE,
+  clean,
   buildGbpReport,
   buildListingReport,
   reportText,
@@ -8,7 +9,7 @@ import {
   type GbpReportInput,
   type ListingReportInput,
 } from "@/server/reports/model";
-import { renderReportPdf } from "@/server/reports/pdf";
+import { SIDE_BY_SIDE_MAX, renderReportPdf } from "@/server/reports/pdf";
 import { runChecks } from "@/server/checks/engine";
 import { DEFAULT_RULE_SET } from "@/server/checks/default-rules";
 
@@ -214,4 +215,118 @@ describe("PDF", () => {
       expect(pdf.length).toBeGreaterThan(2000);
     }
   }, 30_000);
+});
+
+// Jack's review of PR #12.
+describe("review fixes", () => {
+  const baBefore = (m: ReturnType<typeof buildGbpReport>) =>
+    m.sections.find((s) => s.heading === "Before and after")!.beforeAfter![0].before;
+
+  it("B1: an unchecked description is '(not checked)', a checked-empty one is '(no description on the profile)'", () => {
+    const withDesc = (description: string | null) =>
+      buildGbpReport({ ...gbp, audit: { ...gbp.audit, snapshot: { ...gbp.audit.snapshot, client: { description } } } });
+    expect(baBefore(withDesc(null))).toBe("(not checked)");
+    expect(baBefore(withDesc(""))).toBe("(no description on the profile)");
+    expect(baBefore(withDesc("Old text."))).toBe("Old text.");
+    const noSnapshot = buildGbpReport({ ...gbp, audit: { ...gbp.audit, snapshot: undefined } });
+    expect(baBefore(noSnapshot)).toBe("(not checked)");
+  });
+
+  it("B1: an area nobody checked reads 'Not checked'; a partly checked one says so", () => {
+    const m = buildGbpReport({
+      ...gbp,
+      prior: null,
+      audit: {
+        ...gbp.audit,
+        areas: [
+          { key: "description", label: "Description", points: 0, max: 12, color: "yellow" },
+          { key: "photos", label: "Photos", points: 6, max: 12, color: "yellow" },
+        ],
+        fixes: [
+          { key: "description.unchecked", color: "yellow", message: "Description not checked." },
+          { key: "photos.recency_unchecked", color: "yellow", message: "Date of the newest photo not checked." },
+        ],
+      },
+    });
+    expect(m.sections[0].table!.rows).toEqual([
+      ["Description", "0 of 12", "Not checked"],
+      ["Photos", "6 of 12", "Yellow (partly not checked)"],
+    ]);
+  });
+
+  it("B1: the gap list says how many smaller items it leaves out", () => {
+    const fixes = Array.from({ length: 15 }, (_, k) => ({ key: `x.k${k}`, color: "yellow", message: `Gap ${k}` }));
+    const m = buildGbpReport({ ...gbp, audit: { ...gbp.audit, fixes } });
+    const found = m.sections.find((s) => s.heading === "What we found")!;
+    expect(found.bullets).toHaveLength(12);
+    expect(found.note).toBe("3 smaller items are not listed here.");
+  });
+
+  it("B2: long before/after blocks break across pages instead of being cut off", async () => {
+    const long = Array.from({ length: 10 }, (_, k) => `Bullet ${k} ${"x".repeat(490)}`);
+    const m = buildListingReport({
+      ...listing,
+      samples: Array.from({ length: 3 }, (_, k) => ({
+        title: `Long listing ${k}`,
+        before: { title: `Long listing ${k}`, bullets: long },
+        after: { title: `Long listing ${k}, new`, bullets: long },
+      })),
+    });
+    const pdf = await renderReportPdf(m);
+    expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    // react-pdf clips a block that can't break across pages without any warning, so count pages instead. This text
+    // needs well over 5 pages; the clipped layouts produced 3 to 4 (side by side or not breakable), the fix produces 8.
+    const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length;
+    expect(pages).toBeGreaterThanOrEqual(6);
+  }, 60_000);
+
+  it("B2: short before/after pairs still sit side by side (under the stacking threshold)", () => {
+    expect(SIDE_BY_SIDE_MAX).toBeGreaterThanOrEqual(750); // a whole Google description fits side by side
+  });
+
+  it("N1: client text is cleaned: controls and bidi overrides removed, undrawable characters become ?", () => {
+    expect(clean("Paws\u202E\u0007 & Co\r\n— café €5 ✓ 🐶 漢\tend")).toBe("Paws & Co\n— café €5 ? ? ?\tend");
+    const m = buildGbpReport({
+      ...gbp,
+      clientName: "Trinity 🐾 Paws",
+      drafts: [{ ...gbp.drafts[0], text: "Hi 👋\u202Ethere" }],
+    });
+    expect(m.clientName).toBe("Trinity ? Paws");
+    expect(m.sections.find((s) => s.heading === "Before and after")!.beforeAfter![0].after).toBe("Hi ?there");
+  });
+
+  it("N2: doesn't claim a questions file was sent", () => {
+    const many = Array.from({ length: 35 }, (_, k) => `Question ${k}?`);
+    const m = buildListingReport({
+      ...listing,
+      summary: { ...listing.summary, items: [{ ...listing.summary.items[1], questions: many }] },
+    });
+    expect(m.sections.find((s) => s.heading === "Questions for you")!.note).toBe(
+      "5 more questions are in a separate questions file.",
+    );
+    expect(reportText(m)).not.toMatch(/sent with this report/);
+  });
+
+  it("N3: spot checks, competitors and drafts stop at 25 rows and say how many more", () => {
+    const m = buildGbpReport({
+      ...gbp,
+      spotChecks: Array.from({ length: 30 }, () => gbp.spotChecks[0]),
+      drafts: Array.from({ length: 27 }, () => gbp.drafts[1]),
+      audit: {
+        ...gbp.audit,
+        snapshot: {
+          ...gbp.audit.snapshot,
+          competitors: Array.from({ length: 26 }, () => gbp.audit.snapshot!.competitors![0]),
+        },
+      },
+    });
+    const sec = (h: string) => m.sections.find((s) => s.heading === h)!;
+    expect(sec("AI search spot check").table!.rows).toHaveLength(25);
+    expect(sec("AI search spot check").paragraphs).toEqual(["5 more spot checks not shown."]);
+    expect(sec("Nearby competitors").table!.rows).toHaveLength(25);
+    expect(sec("Nearby competitors").paragraphs).toContain("1 more competitors not shown.");
+    expect(sec("Before and after").beforeAfter).toHaveLength(25);
+    expect(sec("What we copy into Google").bullets).toHaveLength(25);
+    expect(sec("Before and after").paragraphs).toEqual(["2 more drafts not shown."]);
+  });
 });

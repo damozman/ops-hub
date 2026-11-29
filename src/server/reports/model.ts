@@ -11,7 +11,36 @@ export function themeFrom(reportTheme: unknown, brandName: string, legalFooter: 
   const t = (reportTheme && typeof reportTheme === "object" ? reportTheme : {}) as Record<string, unknown>;
   const accent = typeof t.accent === "string" && /^#[0-9a-f]{6}$/i.test(t.accent) ? t.accent : DEFAULT_ACCENT;
   const name = typeof t.name === "string" && t.name.trim() ? t.name.trim().slice(0, 80) : brandName;
-  return { accent, brandName: name, footer: legalFooter?.trim() ? legalFooter.trim().slice(0, 300) : null };
+  const footer = clean(legalFooter).trim();
+  return { accent, brandName: clean(name), footer: footer ? footer.slice(0, 300) : null };
+}
+
+// Characters the built-in PDF font (Helvetica, WinAnsi) can draw beyond printable ASCII and Latin-1.
+const WIN_ANSI_EXTRA = new Set("€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ");
+
+/**
+ * Client-supplied text, made safe to print: control and bidirectional-override characters are removed (newlines and
+ * tabs are kept), and anything the built-in font can't draw (emoji, CJK, arrows…) becomes "?" rather than junk.
+ * No font is ever fetched.
+ */
+export function clean(text: string | null | undefined): string {
+  const stripped = (text ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f‪-‮⁦-⁩]/g, "");
+  let out = "";
+  for (const ch of stripped) {
+    const c = ch.codePointAt(0)!;
+    out +=
+      c === 9 || c === 10 || (c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff) || WIN_ANSI_EXTRA.has(ch) ? ch : "?";
+  }
+  return out;
+}
+
+/** Long lists stop at `max` rows and say how many weren't shown. */
+export const MAX_ROWS = 25;
+function capped<T>(items: T[], max = MAX_ROWS, what = "items"): { shown: T[]; more: string | null } {
+  return {
+    shown: items.slice(0, max),
+    more: items.length > max ? `${items.length - max} more ${what} not shown.` : null,
+  };
 }
 
 export type Section = {
@@ -103,7 +132,15 @@ export function buildGbpReport(i: GbpReportInput): ReportModel {
     table: {
       columns: i.prior ? ["Area", "Points", "Status", "Last month"] : ["Area", "Points", "Status"],
       rows: i.audit.areas.map((a) => {
-        const row = [a.label, `${a.points} of ${a.max}`, COLOR_WORD[a.color] ?? a.color];
+        // An area nobody checked is "Not checked", never a colour that reads as a result.
+        const own = i.audit.fixes.filter((f) => f.key.startsWith(`${a.key}.`));
+        const unchecked = own.length > 0 && own.every((f) => f.key.endsWith("unchecked"));
+        const status =
+          unchecked && a.points === 0
+            ? "Not checked"
+            : (COLOR_WORD[a.color] ?? a.color) +
+              (own.some((f) => f.key.endsWith("unchecked")) ? " (partly not checked)" : "");
+        const row = [a.label, `${a.points} of ${a.max}`, status];
         if (i.prior) row.push(String(i.prior.areas.find((p) => p.key === a.key)?.points ?? "-"));
         return row;
       }),
@@ -115,30 +152,46 @@ export function buildGbpReport(i: GbpReportInput): ReportModel {
     paragraphs: i.audit.fixes.length
       ? ["These are the gaps we found, biggest first. Red items matter most."]
       : ["We found no gaps in the areas we checked."],
-    bullets: i.audit.fixes.slice(0, 12).map((f) => `${COLOR_WORD[f.color] ?? f.color}: ${f.message}`),
+    bullets: i.audit.fixes.slice(0, 12).map((f) => `${COLOR_WORD[f.color] ?? f.color}: ${clean(f.message)}`),
+    note: i.audit.fixes.length > 12 ? `${i.audit.fixes.length - 12} smaller items are not listed here.` : undefined,
   });
 
-  const comps = (i.audit.snapshot?.competitors ?? []).filter((c) => c.name);
-  if (comps.length) {
+  const comps = capped(
+    (i.audit.snapshot?.competitors ?? []).filter((c) => c.name),
+    MAX_ROWS,
+    "competitors",
+  );
+  if (comps.shown.length) {
     sections.push({
       heading: "Nearby competitors",
-      paragraphs: ["Facts from their public profiles on the day we checked, for comparison only."],
+      paragraphs: [
+        "Facts from their public profiles on the day we checked, for comparison only.",
+        ...(comps.more ? [comps.more] : []),
+      ],
       table: {
         columns: ["Business", "Reviews", "Rating", "Reviews, last 90 days", "Photos"],
-        rows: comps.map((c) => [c.name!, n(c.review_count), n(c.review_rating), n(c.reviews_90d), n(c.photo_count)]),
+        rows: comps.shown.map((c) => [
+          clean(c.name),
+          n(c.review_count),
+          n(c.review_rating),
+          n(c.reviews_90d),
+          n(c.photo_count),
+        ]),
       },
     });
   }
 
-  if (i.spotChecks.length) {
+  const spots = capped(i.spotChecks, MAX_ROWS, "spot checks");
+  if (spots.shown.length) {
     sections.push({
       heading: "AI search spot check",
       note: SPOT_CHECK_NOTE,
+      paragraphs: spots.more ? [spots.more] : undefined,
       table: {
         columns: ["Tool", "Question asked", "Business mentioned", "Date"],
-        rows: i.spotChecks.map((s) => [
+        rows: spots.shown.map((s) => [
           ENGINE[s.engine] ?? s.engine,
-          s.query,
+          clean(s.query),
           s.mentioned ? (s.position ? `Yes (listed ${s.position})` : "Yes") : "No",
           longDate(s.checkedAt),
         ]),
@@ -146,22 +199,33 @@ export function buildGbpReport(i: GbpReportInput): ReportModel {
     });
   }
 
-  const before = i.audit.snapshot?.client?.description ?? null;
-  if (i.drafts.length) {
+  // Slim 3 rule: null = not checked, "" = checked and the profile has none.
+  const before = i.audit.snapshot?.client?.description;
+  const drafts = capped(i.drafts, MAX_ROWS, "drafts");
+  if (drafts.shown.length) {
     sections.push({
       heading: "Before and after",
-      beforeAfter: i.drafts.map((d) => ({
-        label: d.title || KIND[d.kind] || d.kind,
-        before: d.kind === "gbp_description" ? before || "(no description on the profile)" : "(new)",
-        after: d.text,
+      paragraphs: drafts.more ? [drafts.more] : undefined,
+      beforeAfter: drafts.shown.map((d) => ({
+        label: clean(d.title) || KIND[d.kind] || d.kind,
+        before:
+          d.kind === "gbp_description"
+            ? before === null || before === undefined
+              ? "(not checked)"
+              : clean(before).trim() || "(no description on the profile)"
+            : "(new)",
+        after: clean(d.text),
       })),
     });
     sections.push({
       heading: "What we copy into Google",
-      paragraphs: ["Each text below was approved before it was used. We paste it into your profile by hand."],
-      bullets: i.drafts.map(
+      paragraphs: [
+        "Each text below was approved before it was used. We paste it into your profile by hand.",
+        ...(drafts.more ? [drafts.more] : []),
+      ],
+      bullets: drafts.shown.map(
         (d) =>
-          `${d.title || KIND[d.kind] || d.kind}: ${d.postedAt ? `posted on ${longDate(d.postedAt)}` : "approved, ready to post"}`,
+          `${clean(d.title) || KIND[d.kind] || d.kind}: ${d.postedAt ? `posted on ${longDate(d.postedAt)}` : "approved, ready to post"}`,
       ),
     });
   }
@@ -170,7 +234,7 @@ export function buildGbpReport(i: GbpReportInput): ReportModel {
   sections.push({
     heading: "Next steps",
     bullets: [
-      ...reds.map((f) => `Fix: ${f.message}`),
+      ...reds.map((f) => `Fix: ${clean(f.message)}`),
       "Keep the profile current: new photos and a post every week or two.",
       "Reply to every review, good or bad, within a few days.",
       "We'll re-check your profile next month and compare it with this report.",
@@ -181,8 +245,8 @@ export function buildGbpReport(i: GbpReportInput): ReportModel {
     kind: "gbp",
     title: "Google Business Profile report",
     theme: i.theme,
-    clientName: i.clientName,
-    jobTitle: i.jobTitle,
+    clientName: clean(i.clientName),
+    jobTitle: clean(i.jobTitle),
     date: i.date,
     score: i.audit.score,
     priorScore: i.prior?.score ?? null,
@@ -214,7 +278,7 @@ export type ListingReportInput = {
 
 export function buildListingReport(i: ListingReportInput): ReportModel {
   const total = i.summary.items.length;
-  const questions = i.summary.items.flatMap((it) => it.questions.map((q) => `${q} (${it.sku || it.title})`));
+  const questions = i.summary.items.flatMap((it) => it.questions.map((q) => clean(`${q} (${it.sku || it.title})`)));
   const sections: Section[] = [
     {
       heading: "Your listings score",
@@ -232,13 +296,15 @@ export function buildListingReport(i: ListingReportInput): ReportModel {
     },
     {
       heading: "What we found",
-      bullets: i.topFindings.slice(0, 10).map((f) => `${f.message} (${f.count} listing${f.count === 1 ? "" : "s"})`),
+      bullets: i.topFindings
+        .slice(0, 10)
+        .map((f) => `${clean(f.message)} (${f.count} listing${f.count === 1 ? "" : "s"})`),
       table: {
         columns: ["Listing", "SKU", "Score"],
         rows: [...i.summary.items]
           .sort((a, b) => a.score - b.score)
           .slice(0, 8)
-          .map((it) => [it.title, it.sku, `${it.score} (${COLOR_WORD[it.color] ?? it.color})`]),
+          .map((it) => [clean(it.title), clean(it.sku), `${it.score} (${COLOR_WORD[it.color] ?? it.color})`]),
       },
       note: "The lowest-scoring listings are shown first.",
     },
@@ -247,9 +313,9 @@ export function buildListingReport(i: ListingReportInput): ReportModel {
     sections.push({
       heading: "Before and after",
       beforeAfter: i.samples.map((s) => ({
-        label: s.title,
-        before: [s.before.title, ...s.before.bullets.map((b) => `- ${b}`)].join("\n"),
-        after: [s.after.title, ...s.after.bullets.map((b) => `- ${b}`)].join("\n"),
+        label: clean(s.title),
+        before: clean([s.before.title, ...s.before.bullets.map((b) => `- ${b}`)].join("\n")),
+        after: clean([s.after.title, ...s.after.bullets.map((b) => `- ${b}`)].join("\n")),
       })),
     });
   }
@@ -260,9 +326,7 @@ export function buildListingReport(i: ListingReportInput): ReportModel {
       : ["We have everything we need from your file."],
     bullets: questions.slice(0, 30),
     note:
-      questions.length > 30
-        ? `${questions.length - 30} more questions are in the questions file we sent with this report.`
-        : undefined,
+      questions.length > 30 ? `${questions.length - 30} more questions are in a separate questions file.` : undefined,
   });
   sections.push({
     heading: "What we did",
@@ -285,8 +349,8 @@ export function buildListingReport(i: ListingReportInput): ReportModel {
     kind: "listing",
     title: "Listing review report",
     theme: i.theme,
-    clientName: i.clientName,
-    jobTitle: i.jobTitle,
+    clientName: clean(i.clientName),
+    jobTitle: clean(i.jobTitle),
     date: i.date,
     score: i.summary.score,
     priorScore: null,

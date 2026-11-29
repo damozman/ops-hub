@@ -10,7 +10,7 @@ import { appAudit } from "@/server/audit";
 import { fail, ok, str, type ActionState } from "@/server/crm/action-utils";
 import { assembleReport } from "@/server/reports/assemble";
 import { renderReportPdf } from "@/server/reports/pdf";
-import { storeJobPdf } from "@/server/gbp/files";
+import { discardJobFile, storeJobPdf } from "@/server/gbp/files";
 
 // "Create report" on the Deliver step (Slim 5). Builds the PDF from the job's structured data, stores it in the private
 // org-job-files bucket and records a report_pdf deliverable. It doesn't deliver the job and sends nothing.
@@ -54,7 +54,10 @@ export async function createReport(_prev: ActionState, formData: FormData): Prom
     status: "ready",
     created_by: session.userId,
   });
-  if (error) return fail("The PDF was stored, but the deliverable couldn't be recorded.");
+  if (error) {
+    await discardJobFile(stored.fileId, stored.path);
+    return fail("Could not record the report. Nothing was saved.");
+  }
   await appAudit({
     orgId: org.id,
     action: "app.report.created",
