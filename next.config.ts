@@ -9,6 +9,14 @@ const nextConfig: NextConfig = {
   // 127.0.0.1 (README step 6), so without this the dev server blocks the page's
   // client scripts there and buttons like "Set up authenticator app" do nothing.
   allowedDevOrigins: ["127.0.0.1"],
+  // Audit screenshots are uploaded through a server action (Slim 3). The org-job-files bucket caps files at 10 MB;
+  // these leave room for the multipart overhead. The action checks size and type again before storing anything.
+  // proxyClientMaxBodySize: proxy.ts runs on every request and Next buffers the body for it, 10 MB by default; past
+  // that the body is cut off silently, so a file just under 10 MB would arrive truncated instead of being refused.
+  experimental: {
+    serverActions: { bodySizeLimit: "11mb" },
+    proxyClientMaxBodySize: "11mb",
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -21,6 +21,8 @@ import {
 } from "../actions";
 import { OutboxList } from "../../outbox/outbox-list";
 import { AiDraftCard, type AiPanelData } from "./ai-panel";
+import { CopyIntoGoogleCard, GbpAuditSummaryCard, RecheckCard } from "./gbp-cards";
+import type { listPostables } from "@/server/gbp/queries";
 
 export type StepProps = {
   ctx: JobsContext;
@@ -31,6 +33,10 @@ export type StepProps = {
   twoPerson: boolean;
   slug: string;
   ai: AiPanelData;
+  gbp: {
+    postables: Awaited<ReturnType<typeof listPostables>>;
+    recheckChildren: { id: string; title: string; stage: string }[];
+  };
 };
 
 type Action = Parameters<typeof ActionForm>[0]["action"];
@@ -364,7 +370,15 @@ export function DraftStep(props: StepProps) {
   const { ctx, job, detail, gates, slug, ai } = props;
   return (
     <div className="space-y-4">
-      <AuditCard {...props} />
+      {job.offer === "B" ? (
+        <GbpAuditSummaryCard
+          slug={slug}
+          jobId={job.id}
+          audit={detail.audits.find((a) => a.status === "finished") ?? null}
+        />
+      ) : (
+        <AuditCard {...props} />
+      )}
       <AiDraftCard
         ai={ai}
         slug={slug}
@@ -485,6 +499,12 @@ export function DeliverStep(props: StepProps) {
         </CardDescription>
         <Checklist ctx={ctx} job={job} slug={slug} list="delivery" items={detail.delivery} />
       </Card>
+      {job.offer === "B" && <CopyIntoGoogleCard slug={slug} items={props.gbp.postables} canWrite={ctx.canWrite} />}
+      {job.offer === "B" && ["delivered", "upkeep", "closed"].includes(job.stage) && (
+        <RecheckCard slug={slug} jobId={job.id} canWrite={ctx.canWrite}>
+          {props.gbp.recheckChildren}
+        </RecheckCard>
+      )}
       {detail.outbox.length > 0 && (
         <Card>
           <CardTitle className="mb-3">Outbox items for this job</CardTitle>

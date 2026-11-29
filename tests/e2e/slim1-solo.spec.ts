@@ -60,12 +60,12 @@ test("solo four-step pass on the Trinity Paws Google profile job", async ({ page
   await next(page, "Continue to draft", "Draft");
 
   // 2. Draft: audit, then a description with a red (ranking promise) and a yellow (phone number).
-  await page.getByRole("button", { name: "Start the audit" }).click();
-  await page.getByLabel("Finding").fill("Description is empty");
-  await page.getByRole("button", { name: "Add finding" }).click();
-  await page.getByLabel("Score").fill("48");
-  await page.getByRole("button", { name: "Finish audit" }).click();
-  await expect(page.getByTestId("audit-finished")).toContainText("48/100");
+  // Since Slim 3 a Google profile job uses the structured audit; the seed has Trinity Paws' answers filled in.
+  await page.getByRole("link", { name: "Fill in the audit" }).click();
+  await page.getByRole("button", { name: "Score this audit" }).click();
+  await expect(page.getByTestId("gbp-score-value")).toHaveText("31/100");
+  await page.goto(`/${ORG}/jobs/${TRINITY_JOB}`);
+  await expect(page.getByTestId("gbp-audit-score")).toHaveText("31/100");
 
   await page.getByLabel("Type", { exact: true }).selectOption("gbp_description");
   await page.getByLabel("Name", { exact: true }).fill("Profile description");

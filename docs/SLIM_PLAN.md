@@ -613,3 +613,20 @@ Chris approved these before Slice 1 started. They refine the plan above; the sec
    unit-tested with a mock and not tried against the real gateway, because no key was available.
 5. **Not verified: whether `gemma4:31b` is on Chris's PC.** On 2026-11-28 `ollama list` showed `qwen2.5:14b` and a
    DeepSeek-R1 distill. The worker's model is set with `OLLAMA_MODEL`.
+
+## Decisions recorded while building Slice 3 (2026-11-30)
+
+1. **Answers are stored per job, in real columns** (`gbp_profiles`: position 0 is the client, 1-3 are competitors;
+   `gbp_citations` for the directories). Blank means "not checked" and scores 0 with a note, never a guess.
+2. **Scoring snapshots the answers.** "Score this audit" writes an ordinary finished audit (`rules_version`
+   `gbp-manual-v1`) with one finding per yellow or red item. The breakdown, fix list and a snapshot of the answers go
+   in `audits.summary`. The monthly comparison reads last month's breakdown from there.
+3. **The audit has its own page** (`/jobs/<id>/audit`). The Draft step shows the score, the top fixes and a link,
+   which keeps the job page short. Listing jobs keep the generic manual audit until Slice 4.
+4. **Screenshots: type is checked from the file's bytes, not the browser's claim.** They're stored in the new private
+   `org-job-files` bucket (images now, PDFs in Slice 5) with the service role and linked through `job_files`. They're
+   shown with one-hour signed links after RLS has allowed the `job_files` row. Server actions now accept up to 11 MB.
+5. **A re-check starts as a new intake job** with last month's answers and location item copied in, so it goes
+   through the same four steps and approvals. Answers on a delivered job are frozen.
+6. **"Marked as posted in Google"** is `drafts.applied_at` / `applied_by`, set through `set_draft_applied`. It's only
+   for approved Google profile drafts and calls nothing.
