@@ -13,6 +13,8 @@ hashed versions and a word diff, a rules-as-data checks engine, review queue, tw
 enforced in Postgres ([ADR 0001](docs/adr/0001-stage-gates.md)), and an outbox with manual release only.
 Slim 1 ([docs/SLIM_PLAN.md](docs/SLIM_PLAN.md)): a four-step job page (Intake, Draft, Review, Deliver) with one
 next-step button, solo self-approval (two-person rule off by default), red/yellow/green checks, and a Home screen.
+Slim 2: "Draft with AI" through a local worker and Ollama on Chris's PC ([worker/README.md](worker/README.md),
+[ADR 0004](docs/adr/0004-local-ai-worker.md)), with an optional cloud fallback that is off by default.
 
 ## Local setup
 
@@ -30,6 +32,8 @@ Needs Node 22+, Docker Desktop, and Git. The Supabase CLI comes from `devDepende
 6. `npm run dev` and open http://127.0.0.1:3000 (use `127.0.0.1`, not `localhost`: sign-in links come back to `127.0.0.1`, and a session on one is not seen by the other)
 7. Enter a seed email, then open the sign-in link from the local mail catcher at http://127.0.0.1:54324
 8. Owners, admins and operators set up an authenticator app on first sign-in
+9. Optional, for **Draft with AI**: follow [worker/README.md](worker/README.md) (two more `.env.local` values, a worker
+   token, and `node worker\index.mjs`)
 
 ## Hosted Supabase settings (when we deploy)
 

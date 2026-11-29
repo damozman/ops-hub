@@ -17,7 +17,9 @@ select set_eq(
         'auth_sees_job', 'set_checklist_item', 'override_check_result', 'job_gates', 'transition_job',
         'approve_subject', 'release_outbox', 'cancel_outbox',
         -- Phase 2 review fixes
-        'set_job_flags'],
+        'set_job_flags',
+        -- Slim 2 (AI drafting: each checks permission and brand itself)
+        'ai_create_worker_token', 'ai_enqueue', 'ai_cancel_task'],
   'authenticated can execute only the allow-listed SECURITY DEFINER functions');
 
 select is(

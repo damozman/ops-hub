@@ -24,8 +24,8 @@ export default async function ChecksSettingsPage({ params }: PageProps<"/[org]/s
       <div>
         <h1 className="text-xl font-semibold">Checks</h1>
         <p className="text-sm text-muted-foreground">
-          Rules run on every draft version. Blockers stop a job at G3; warnings need the approver to acknowledge them.
-          Limits and word lists are data: change them here for this org.
+          Rules run on every draft version. Red (blockers) stop a job before review; each yellow (warning) needs a short
+          reason before approval. Limits and word lists are data: change them here for this org.
         </p>
       </div>
       <Alert>

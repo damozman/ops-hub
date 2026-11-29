@@ -20,6 +20,7 @@ import {
   startAudit,
 } from "../actions";
 import { OutboxList } from "../../outbox/outbox-list";
+import { AiDraftCard, type AiPanelData } from "./ai-panel";
 
 export type StepProps = {
   ctx: JobsContext;
@@ -29,6 +30,7 @@ export type StepProps = {
   checks: Record<string, CheckSummary>;
   twoPerson: boolean;
   slug: string;
+  ai: AiPanelData;
 };
 
 type Action = Parameters<typeof ActionForm>[0]["action"];
@@ -359,10 +361,18 @@ function DraftList({ ctx, job, detail, checks, slug }: StepProps) {
 }
 
 export function DraftStep(props: StepProps) {
-  const { job, gates, slug } = props;
+  const { ctx, job, detail, gates, slug, ai } = props;
   return (
     <div className="space-y-4">
       <AuditCard {...props} />
+      <AiDraftCard
+        ai={ai}
+        slug={slug}
+        jobId={job.id}
+        offer={job.offer}
+        items={detail.items.map((i) => ({ id: i.id, title: i.title, kind: i.kind }))}
+        canWrite={ctx.canWriteDrafts}
+      />
       <DraftList {...props} />
       <NextStep
         title="Next: review"

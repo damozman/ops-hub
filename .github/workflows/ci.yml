@@ -61,7 +61,7 @@ jobs:
 
       - name: Write .env.local for the test build
         run: |
-          eval "$(npx supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=')"
+          eval "$(npx supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY|JWT_SECRET)=')"
           {
             echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
@@ -72,6 +72,8 @@ jobs:
             echo "MAILER_DRIVER=local"
             echo "AUDIT_IP_HASH_SALT=$(openssl rand -base64 32)"
             echo "CRON_SECRET=$(openssl rand -hex 32)"
+            echo "TOKEN_HASH_PEPPER=$(openssl rand -base64 32)"
+            echo "SUPABASE_JWT_SECRET=$JWT_SECRET"
             echo "FORMS_RATE_LIMIT_PER_MIN=10"
           } > .env.local
 

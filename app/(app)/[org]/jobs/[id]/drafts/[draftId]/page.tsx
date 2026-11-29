@@ -11,6 +11,10 @@ import { DiffViewer } from "@/components/jobs/diff-viewer";
 import type { Span } from "@/server/checks/types";
 import { NotAllowed } from "../../../../not-allowed";
 import { decide, overrideCheck, saveDraftVersion } from "../../../actions";
+import { draftWithAi } from "../../../ai-actions";
+import { aiRunsByIds, aiTasksForJob, listPrompts } from "@/server/ai/queries";
+import { isAiDraftKind } from "@/server/ai/templates";
+import { AutoRefresh } from "@/components/auto-refresh";
 
 const textarea =
   "flex min-h-24 w-full rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -39,7 +43,16 @@ export default async function DraftPage({ params, searchParams }: PageProps<"/[o
   const checksOk = !!run && openBlockers.length === 0;
 
   // Off unless the org turned it on (Slim 1). A missing setting means off.
-  const twoPerson = await twoPersonRuleOn(ctx.org.id);
+  const [twoPerson, aiRuns, prompts, tasks] = await Promise.all([
+    twoPersonRuleOn(ctx.org.id),
+    aiRunsByIds(versions.map((v) => v.ai_run_id).filter((x): x is string => !!x)),
+    listPrompts(),
+    aiTasksForJob(jobId),
+  ]);
+  const currentRun = current?.ai_run_id ? aiRuns.find((r) => r.id === current.ai_run_id) : undefined;
+  const aiQuestions = Array.isArray(currentRun?.questions) ? (currentRun.questions as string[]) : [];
+  const aiPrompt = prompts.find((p) => p.draft_kind === draft.kind);
+  const liveTask = tasks.find((t) => t.draft_id === draft.id && (t.status === "queued" || t.status === "claimed"));
   const humanEditors = versions.filter((v) => v.author_kind === "user");
   const lastHuman = humanEditors[0]?.author_id;
   const iWroteIt = current?.author_id === ctx.session.userId || lastHuman === ctx.session.userId;
@@ -231,6 +244,71 @@ export default async function DraftPage({ params, searchParams }: PageProps<"/[o
         </div>
       </div>
 
+      {(currentRun || (editable && aiPrompt && isAiDraftKind(draft.kind))) && (
+        <Card data-testid="ai-draft-info">
+          <AutoRefresh active={!!liveTask} />
+          <CardTitle>AI</CardTitle>
+          {currentRun && (
+            <CardDescription className="mt-1" data-testid="ai-written-by">
+              This version was written by AI ({currentRun.provider === "gateway" ? "cloud" : "local"} ·{" "}
+              {currentRun.model} · prompt v{currentRun.prompt_versions?.version}). Read it carefully before you approve.
+            </CardDescription>
+          )}
+          {aiQuestions.length > 0 && (
+            <div className="mt-3 text-sm" data-testid="ai-questions">
+              <p className="font-medium">Questions for the client (the AI didn&apos;t guess these):</p>
+              <ul className="mt-1 list-disc pl-5">
+                {aiQuestions.map((q) => (
+                  <li key={q}>{q}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {liveTask && (
+            <p className="mt-3 text-sm" data-testid="ai-waiting">
+              {liveTask.status === "queued" ? "Waiting for your local AI…" : "The AI is writing…"}
+            </p>
+          )}
+          {editable && aiPrompt && isAiDraftKind(draft.kind) && !liveTask && (
+            <ActionForm
+              action={draftWithAi}
+              submitLabel="Redraft with AI"
+              pendingLabel="Asking the AI…"
+              className="mt-3 space-y-2"
+            >
+              <input type="hidden" name="org" value={slug} />
+              <input type="hidden" name="job_id" value={jobId} />
+              <input type="hidden" name="draft_id" value={draft.id} />
+              <input type="hidden" name="template" value={aiPrompt.key} />
+              <Input
+                name="notes"
+                aria-label="Notes for the AI"
+                placeholder="What to change (optional)"
+                maxLength={2000}
+              />
+              {draft.kind === "review_reply" && (
+                <>
+                  <Input
+                    name="reviewer_first_name"
+                    aria-label="Reviewer first name"
+                    placeholder="Reviewer first name"
+                    maxLength={40}
+                  />
+                  <textarea
+                    name="review_text"
+                    aria-label="Review text"
+                    placeholder="Paste the review here"
+                    className={textarea}
+                    maxLength={4000}
+                    required
+                  />
+                </>
+              )}
+            </ActionForm>
+          )}
+        </Card>
+      )}
+
       {editable && (
         <Card>
           <CardTitle>{current ? "Edit (saves a new version)" : "Write the first version"}</CardTitle>
@@ -319,8 +397,9 @@ export default async function DraftPage({ params, searchParams }: PageProps<"/[o
         <ul className="space-y-1 text-xs" data-testid="versions">
           {versions.map((v) => (
             <li key={v.id}>
-              v{v.version} · {v.author_kind === "user" ? name(v.author_id) : v.author_kind} · {when(v.created_at)} ·{" "}
-              <span className="font-mono">#{v.content_hash.slice(0, 10)}</span>
+              v{v.version} ·{" "}
+              {v.author_kind === "user" ? name(v.author_id) : v.author_kind === "ai" ? "AI" : v.author_kind} ·{" "}
+              {when(v.created_at)} · <span className="font-mono">#{v.content_hash.slice(0, 10)}</span>
               {v.id === draft.current_version_id ? " · current" : ""}
             </li>
           ))}

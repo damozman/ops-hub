@@ -599,3 +599,17 @@ Chris approved these before Slice 1 started. They refine the plan above; the sec
 5. **Prompts that mention `/workspace/agency-app/SLIM_PLAN.md` mean this file.**
 6. **Not yet verified:** the Slice 2 model tag `gemma4:31b` (check with `ollama list` at Slice 2), and the Trinity Paws
    seed scope lists `review_request` where the walkthrough talks about review replies (Slice 3 can adjust the seed).
+
+## Decisions recorded while building Slice 2 (2026-11-29)
+
+1. **The worker routes act in Postgres as `svc_worker`** through a short-lived JWT signed with the project's JWT
+   secret. `svc_worker` holds no table privileges and can run only four functions. See
+   `docs/adr/0004-local-ai-worker.md`. This adds two server secrets: `TOKEN_HASH_PEPPER` and `SUPABASE_JWT_SECRET`.
+2. **"Use local AI" defaults to on, with no wait for a first heartbeat.** Drafting with AI still needs a worker
+   heartbeat in the last 90 seconds, so the effect is the same: nothing runs locally until a worker has connected.
+3. **Questions for the client are stored on the AI run** (`ai_runs.questions`) and shown on the draft page. They are
+   not part of the draft content, so they don't affect the content hash or the checks.
+4. **The cloud fallback uses the gateway's OpenAI-compatible endpoint with plain `fetch`** (no new dependency). It was
+   unit-tested with a mock and not tried against the real gateway, because no key was available.
+5. **Not verified: whether `gemma4:31b` is on Chris's PC.** On 2026-11-28 `ollama list` showed `qwen2.5:14b` and a
+   DeepSeek-R1 distill. The worker's model is set with `OLLAMA_MODEL`.

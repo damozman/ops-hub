@@ -52,15 +52,43 @@ describe("security guards", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("Phases 0-2 call no third-party APIs (no fetch to external hosts in app code)", () => {
+  it("no fetch to a hard-coded external host in app code", () => {
     const offenders = appCode.filter((f) =>
       /fetch\(\s*["'`]https?:\/\/(?!127\.0\.0\.1|localhost)/.test(readFileSync(f, "utf8")),
     );
     expect(offenders).toEqual([]);
   });
 
+  // Slim 2: the only outbound call is the optional cloud AI fallback, in one server-only module.
+  it("only src/server/ai/gateway.ts calls fetch in src/server", () => {
+    const offenders = appCode.filter(
+      (f) =>
+        /(^|[\\/])src[\\/]server[\\/]/.test(f) &&
+        /\bfetch(Impl)?\(/.test(readFileSync(f, "utf8")) &&
+        !/gateway\.ts$|mailer[\\/]index\.ts$/.test(f),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("the gateway key and the JWT secret are read only where they're used", () => {
+    const uses = (name: string, allowed: RegExp) =>
+      appCode.filter((f) => readFileSync(f, "utf8").includes(name) && !allowed.test(f));
+    expect(
+      uses("AI_GATEWAY_API_KEY", /env-schema\.ts$|ai-actions\.ts$|routing\.ts$|settings[\\/]ai[\\/]page\.tsx$/),
+    ).toEqual([]);
+    expect(
+      uses("SUPABASE_JWT_SECRET", /env-schema\.ts$|worker-client\.ts$|worker-api\.ts$|settings[\\/]ai[\\/]page\.tsx$/),
+    ).toEqual([]);
+  });
+
+  it("no Ollama cloud model tag is hard-coded anywhere", () => {
+    const files = [...appCode, ...walk("worker", [".mjs"])];
+    const offenders = files.filter((f) => /["'`][\w.-]+:[\w.-]*-?cloud["'`]/.test(readFileSync(f, "utf8")));
+    expect(offenders).toEqual([]);
+  });
+
   it("no code calls Cal.com or references the AAFES pipeline", () => {
-    const offenders = [...appCode, ...migrations].filter((f) =>
+    const offenders = [...appCode, ...migrations, ...walk("worker", [".mjs", ".md"])].filter((f) =>
       /https?:\/\/[^\s'"`]*cal\.com|aafes-pim-pipeline/i.test(readFileSync(f, "utf8")),
     );
     expect(offenders).toEqual([]);

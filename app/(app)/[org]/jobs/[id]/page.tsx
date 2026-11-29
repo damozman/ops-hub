@@ -8,6 +8,7 @@ import { NotAllowed } from "../../not-allowed";
 import { JobsNav } from "../jobs-nav";
 import { DeliverStep, DraftStep, IntakeStep, ReviewStep, type StepProps } from "./steps";
 import { JobDetails } from "./details";
+import { aiSettings, aiTasksForJob, listPrompts, workerConnected } from "@/server/ai/queries";
 
 // One job, four steps (docs/SLIM_PLAN.md, Slice 1): the current step's work and one next-step button.
 // The database stages, gates and every other move are under Details.
@@ -20,7 +21,21 @@ export default async function JobPage({ params }: PageProps<"/[org]/jobs/[id]">)
   if (!job) notFound();
   const [gates, detail, twoPerson] = await Promise.all([getGates(id), getJobDetail(id), twoPersonRuleOn(ctx.org.id)]);
   const checks = await checkSummaries(detail.drafts.map((d) => d.current_version_id).filter((v): v is string => !!v));
-  const props: StepProps = { ctx, job, detail, gates, checks, twoPerson, slug };
+  const [prompts, tasks, connected, settings] = await Promise.all([
+    listPrompts(),
+    aiTasksForJob(id),
+    workerConnected(ctx.org.id),
+    aiSettings(ctx.org.id),
+  ]);
+  const ai = {
+    prompts,
+    tasks,
+    workerConnected: connected,
+    useLocalAi: settings.useLocalAi,
+    cloudFallback: settings.cloudFallback,
+    localOnly: job.client_accounts?.ai_policy === "local_only",
+  };
+  const props: StepProps = { ctx, job, detail, gates, checks, twoPerson, slug, ai };
   const step = stepOf(job.stage);
 
   return (
