@@ -148,3 +148,44 @@ export function RecheckCard({
     </Card>
   );
 }
+
+/** Draft step, listing jobs: the listing score and a link to import, score, questions and export. */
+export function ListingSummaryCard({
+  slug,
+  jobId,
+  audit,
+  itemCount,
+}: {
+  slug: string;
+  jobId: string;
+  audit: { score: number | null; finished_at: string | null; summary: unknown; rules_version: string | null } | null;
+  itemCount: number;
+}) {
+  const summary = (audit?.summary ?? null) as { counts?: { green: number; yellow: number; red: number } } | null;
+  const scored = !!summary?.counts;
+  return (
+    <Card data-testid="listing-card">
+      <div className="flex flex-wrap items-center gap-3">
+        <CardTitle>Listings</CardTitle>
+        {scored && (
+          <span className="text-xl font-semibold" data-testid="listing-card-score">
+            {audit?.score}/100
+          </span>
+        )}
+        <Link
+          href={`/${slug}/jobs/${jobId}/listings`}
+          className="ml-auto rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted"
+        >
+          {itemCount === 0 ? "Import listings" : scored ? "Open listings" : "Score listings"}
+        </Link>
+      </div>
+      <CardDescription className="mt-1">
+        {scored
+          ? `${itemCount} listings · ${summary!.counts!.green} green, ${summary!.counts!.yellow} yellow, ${summary!.counts!.red} red. Scored ${when(audit?.finished_at)}.`
+          : itemCount === 0
+            ? "Import the client's listing CSV, then score it. The score is needed before review."
+            : `${itemCount} listings, not scored yet. The score is needed before review.`}
+      </CardDescription>
+    </Card>
+  );
+}

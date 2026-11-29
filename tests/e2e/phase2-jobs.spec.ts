@@ -130,13 +130,13 @@ test("two-user flow (two-person rule on): drafts, checks, approval, and invalida
     }
     await next(partner, "Continue to draft", "Draft");
 
-    // Manual audit (G2)
-    await partner.getByRole("button", { name: "Start the audit" }).click();
-    await partner.getByLabel("Finding").fill("Titles miss the scent name");
-    await partner.getByRole("button", { name: "Add finding" }).click();
-    await expect(partner.getByText("Titles miss the scent name")).toBeVisible();
-    await partner.getByRole("button", { name: "Finish audit" }).click();
-    await expect(partner.getByTestId("audit-finished")).toBeVisible();
+    // Audit (G2). Since Slim 4 a listing job scores its listing items; the seed's three Bluebonnet items are scored.
+    await partner.getByRole("link", { name: "Score listings" }).click();
+    await partner.getByRole("button", { name: "Score listings" }).click();
+    await expect(partner.getByTestId("listing-score-value")).toBeVisible();
+    await expect(partner.getByTestId("listing-row")).toHaveCount(3);
+    await partner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}`);
+    await expect(partner.getByTestId("listing-card-score")).toBeVisible();
 
     // Drafts (G3): a failing version first, then a clean one
     const draft1 = await writeListing(

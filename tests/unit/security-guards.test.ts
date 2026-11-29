@@ -101,6 +101,25 @@ describe("security guards", () => {
     expect(offenders).toEqual([]);
   });
 
+  // Slim 4: listings are CSV in, CSV out. No marketplace connectors and no scraping.
+  it("no marketplace API client and no requests to amazon.com product pages", () => {
+    const pkg = JSON.parse(readFileSync("package.json", "utf8")) as Record<string, Record<string, string>>;
+    const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
+    expect(
+      deps.filter((d) =>
+        /amazon-sp-api|selling-partner|sp-api|@shopify\/|shopify-api|walmart|puppeteer|cheerio|jsdom|playwright-extra/i.test(
+          d,
+        ),
+      ),
+    ).toEqual([]);
+    const offenders = [...appCode, ...walk("worker", [".mjs"])].filter((f) =>
+      /https?:\/\/(www\.)?amazon\.[a-z.]+\/|sellingpartnerapi|myshopify\.com\/admin|marketplace\.walmartapis\.com/i.test(
+        readFileSync(f, "utf8"),
+      ),
+    );
+    expect(offenders).toEqual([]);
+  });
+
   it("no code calls Cal.com or references the AAFES pipeline", () => {
     const offenders = [...appCode, ...migrations, ...walk("worker", [".mjs", ".md"])].filter((f) =>
       /https?:\/\/[^\s'"`]*cal\.com|aafes-pim-pipeline/i.test(readFileSync(f, "utf8")),

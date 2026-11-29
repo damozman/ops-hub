@@ -630,3 +630,24 @@ Chris approved these before Slice 1 started. They refine the plan above; the sec
    through the same four steps and approvals. Answers on a delivered job are frozen.
 6. **"Marked as posted in Google"** is `drafts.applied_at` / `applied_by`, set through `set_draft_applied`. It's only
    for approved Google profile drafts and calls nothing.
+
+## Decisions recorded while building Slice 4 (2026-12-01)
+
+1. **Import follows the contact-import pattern exactly.** The import guard runs on the header row before anything is
+   stored, and a match is refused and logged (`app.import.blocked`). The CSV is stored in the CSV-only `org-files`
+   bucket with the service role and linked through `job_files` (purpose `listing_import`), so it follows the job's
+   brand like Slice 3's screenshots and can't be deleted by users. Files are limited to 2 MB and 500 rows.
+2. **Each row's cells are kept, as text, in `job_items.source_data`** (title, description with HTML stripped, bullets,
+   brand, price, SKU, GTIN, and every "spec" column). The existing `spec.fidelity` check reads the numbers from there,
+   so a draft can't add a spec the file doesn't have. Rows whose SKU is already on the job are skipped on re-import.
+3. **Column mapping is one role per column**, guessed from Shopify-style and generic headers. A layout can be saved per
+   client account (`listing_mappings`) and is reused when all its columns are in the new file.
+4. **Rubric `listing-v1`** (in `src/lib/listings.ts`): title 25, bullets 20, description 20, SKU and UPC/GTIN 15 (with
+   a check-digit test), brand 10, price 10. The job score is the average. Every missing or doubtful fact, including
+   each blank spec cell, becomes a question for the client.
+5. **The export is a download, not a deliverable row.** It's built on request from listings whose in-scope listing draft
+   is approved or delivered. It uses the approved text, the client's own facts otherwise, and a fixed column layout (SKU,
+   UPC/GTIN, Title, Brand, Price, Bullet 1-5, Description, specs). Formula-like cells get a leading apostrophe. The
+   download is recorded in the audit log (`app.listing_export.downloaded`).
+6. **Listing jobs no longer use the generic manual audit.** The Draft step links to the listings page, and scoring
+   writes the audit (engine `listing`) that G2 needs.
