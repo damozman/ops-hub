@@ -106,7 +106,11 @@ describe("security guards", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8")) as Record<string, Record<string, string>>;
     const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
     expect(
-      deps.filter((d) => /amazon-sp-api|selling-partner|sp-api|@shopify\/|shopify-api|walmart|puppeteer|cheerio|jsdom|playwright-extra/i.test(d)),
+      deps.filter((d) =>
+        /amazon-sp-api|selling-partner|sp-api|@shopify\/|shopify-api|walmart|puppeteer|cheerio|jsdom|playwright-extra/i.test(
+          d,
+        ),
+      ),
     ).toEqual([]);
     const offenders = [...appCode, ...walk("worker", [".mjs"])].filter((f) =>
       /https?:\/\/(www\.)?amazon\.[a-z.]+\/|sellingpartnerapi|myshopify\.com\/admin|marketplace\.walmartapis\.com/i.test(
