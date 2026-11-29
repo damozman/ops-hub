@@ -2572,6 +2572,65 @@ export type Database = {
           },
         ];
       };
+      listing_mappings: {
+        Row: {
+          brand_id: string;
+          client_account_id: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          mapping: NonNullable<Json>;
+          name: string;
+          org_id: string;
+          updated_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          brand_id: string;
+          client_account_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          mapping: NonNullable<Json>;
+          name: string;
+          org_id: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          brand_id?: string;
+          client_account_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          mapping?: NonNullable<Json>;
+          name?: string;
+          org_id?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "listing_mappings_org_id_brand_id_fkey";
+            columns: ["org_id", "brand_id"];
+            isOneToOne: false;
+            referencedRelation: "brands";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "listing_mappings_org_id_client_account_id_fkey";
+            columns: ["org_id", "client_account_id"];
+            isOneToOne: false;
+            referencedRelation: "client_accounts";
+            referencedColumns: ["org_id", "id"];
+          },
+          {
+            foreignKeyName: "listing_mappings_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "orgs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       memberships: {
         Row: {
           brand_ids: string[] | null;

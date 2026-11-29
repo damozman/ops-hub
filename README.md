@@ -18,6 +18,8 @@ Slim 2: "Draft with AI" through a local worker and Ollama on Chris's PC ([worker
 Slim 3: a manual Google profile audit (client, up to 3 competitors, directories, screenshots, AI-search spot checks)
 scored 0-100 with a published rubric and fix list, "marked as posted in Google", and a monthly re-check with a
 comparison.
+Slim 4: listing CSV import (import guard first, column mapping saved per client), a 0-100 score per row,
+customer questions for every missing fact, and a CSV export of approved listings with formula-injection escaping.
 
 ## Local setup
 

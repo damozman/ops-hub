@@ -8,20 +8,17 @@ import { ActionForm } from "@/components/action-form";
 import { Badge, Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
 import {
-  addFinding,
   approveAndContinue,
   continueToDraft,
   createDraft,
-  finishAudit,
   markDelivered,
   sendToReview,
   setChecklistItem,
   setDraftScope,
-  startAudit,
 } from "../actions";
 import { OutboxList } from "../../outbox/outbox-list";
 import { AiDraftCard, type AiPanelData } from "./ai-panel";
-import { CopyIntoGoogleCard, GbpAuditSummaryCard, RecheckCard } from "./gbp-cards";
+import { CopyIntoGoogleCard, GbpAuditSummaryCard, ListingSummaryCard, RecheckCard } from "./gbp-cards";
 import type { listPostables } from "@/server/gbp/queries";
 
 export type StepProps = {
@@ -202,91 +199,6 @@ export function CheckDots({ summary, hasVersion }: { summary: CheckSummary | und
   );
 }
 
-function AuditCard({ ctx, job, detail, slug }: StepProps) {
-  const latest = detail.audits[0];
-  const running = latest?.status === "running" ? latest : undefined;
-  return (
-    <Card data-testid="audit-card">
-      <CardTitle>Audit</CardTitle>
-      <CardDescription className="mb-3 mt-1">
-        Note what you found, give a score if you have one, then finish the audit.
-      </CardDescription>
-      {latest && (
-        <div data-testid={`audit-${latest.status}`}>
-          <p className="text-sm">
-            {latest.status === "finished" ? "Finished" : "In progress"}
-            {latest.score !== null ? ` · score ${latest.score}/100` : ""} · started {when(latest.created_at)}
-          </p>
-          <ul className="mt-2 space-y-1 text-sm">
-            {latest.audit_findings.length === 0 && <li className="text-muted-foreground">No findings yet.</li>}
-            {latest.audit_findings.map((f) => (
-              <li key={f.id}>
-                <Badge>{f.severity}</Badge> {f.field ? <span className="font-mono text-xs">{f.field}</span> : null}{" "}
-                {f.message}
-                {f.job_item_id && (
-                  <span className="text-xs text-muted-foreground">
-                    {" "}
-                    · {detail.items.find((i) => i.id === f.job_item_id)?.title}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {ctx.canWrite && !running && (
-        <ActionForm
-          action={startAudit}
-          submitLabel={latest ? "Start a new audit" : "Start the audit"}
-          className="mt-3 flex items-center gap-2"
-        >
-          <input type="hidden" name="org" value={slug} />
-          <input type="hidden" name="job_id" value={job.id} />
-        </ActionForm>
-      )}
-      {ctx.canWrite && running && (
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <ActionForm action={addFinding} submitLabel="Add finding" resetOnOk className="space-y-2">
-            <input type="hidden" name="org" value={slug} />
-            <input type="hidden" name="audit_id" value={running.id} />
-            <div className="grid grid-cols-2 gap-2">
-              <Select name="severity" aria-label="How serious" defaultValue="major">
-                <option value="blocker">Must fix</option>
-                <option value="major">Important</option>
-                <option value="minor">Minor</option>
-                <option value="info">Note</option>
-              </Select>
-              <Input name="field" placeholder="Where (e.g. hours)" aria-label="Where" />
-            </div>
-            <Select name="job_item_id" aria-label="Item">
-              <option value="">Whole job</option>
-              {detail.items.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.title}
-                </option>
-              ))}
-            </Select>
-            <Input name="message" placeholder="What's wrong and why" aria-label="Finding" required />
-          </ActionForm>
-          <ActionForm action={finishAudit} submitLabel="Finish audit" className="space-y-2">
-            <input type="hidden" name="org" value={slug} />
-            <input type="hidden" name="audit_id" value={running.id} />
-            <input type="hidden" name="rules_version" value="manual-v1" />
-            <Input
-              name="score"
-              type="number"
-              min={0}
-              max={100}
-              placeholder="Score 0-100 (optional)"
-              aria-label="Score"
-            />
-          </ActionForm>
-        </div>
-      )}
-    </Card>
-  );
-}
-
 async function setDraftScopeForm(formData: FormData) {
   "use server";
   await setDraftScope({ status: "idle" }, formData);
@@ -377,7 +289,12 @@ export function DraftStep(props: StepProps) {
           audit={detail.audits.find((a) => a.status === "finished") ?? null}
         />
       ) : (
-        <AuditCard {...props} />
+        <ListingSummaryCard
+          slug={slug}
+          jobId={job.id}
+          audit={detail.audits.find((a) => a.status === "finished") ?? null}
+          itemCount={detail.items.filter((i) => i.kind === "listing").length}
+        />
       )}
       <AiDraftCard
         ai={ai}
