@@ -1,6 +1,6 @@
 begin;
 \ir _helpers.psql
-select plan(48);
+select plan(52);
 
 -- Slim 3: manual Google profile audit. RLS per role on the new tables, answers freeze after delivery,
 -- the job-files bucket, "marked as posted in Google", and the monthly re-check. All data invented.
@@ -103,6 +103,29 @@ select lives_ok($$ insert into job_files (org_id, brand_id, job_id, file_id, pur
   'job_files: the service role attaches screenshots');
 select tests.act_as(tests.u_brandlimited());
 select is((select count(*) from job_files), 1::bigint, 'job_files: a 369-only member sees only the 369 job''s screenshot');
+
+-- Jack's review of PR #9: the files rows behind screenshots follow the job's brand, and can't be deleted.
+select is((select count(*) from files where id = '88000000-0000-4000-8000-000000000002'), 0::bigint,
+  'files: a 369-only member cannot see the FPD job''s screenshot row');
+select is((select count(*) from files where id = '88000000-0000-4000-8000-000000000001'), 1::bigint,
+  'files: a 369-only member sees the 369 job''s screenshot row');
+delete from files where id = '88000000-0000-4000-8000-000000000001';
+select tests.act_as(tests.u_partner());
+delete from files where id in ('88000000-0000-4000-8000-000000000001', '88000000-0000-4000-8000-000000000002');
+select tests.reset_role();
+select is((select count(*) from files where id in ('88000000-0000-4000-8000-000000000001', '88000000-0000-4000-8000-000000000002')),
+  2::bigint, 'files: neither a 369-only member nor an operator can delete screenshot rows');
+
+-- Screenshots freeze with the audit once the job is delivered, even for the server.
+insert into files (id, org_id, bucket, path, mime, kind) values
+  ('88000000-0000-4000-8000-000000000003', tests.org_main(), 'org-job-files', tests.org_main()::text || '/jobs/late.png', 'image/png', 'audit_screenshot');
+update jobs set stage = 'delivered' where id = tests.job_b();
+select tests.act_as_role('service_role');
+select throws_like($$ insert into job_files (org_id, brand_id, job_id, file_id, purpose)
+                      values (tests.org_main(), tests.brand_369(), tests.job_b(), '88000000-0000-4000-8000-000000000003', 'audit_screenshot') $$,
+  '%frozen%', 'job_files: no screenshots are attached after delivery');
+select tests.reset_role();
+update jobs set stage = 'drafts' where id = tests.job_b();
 
 -- ===========================================================================
 -- AI-search spot checks

@@ -321,7 +321,7 @@ export default async function GbpAuditPage({ params }: PageProps<"/[org]/jobs/[i
               </li>
             ))}
         </ul>
-        {ctx.canWrite && (
+        {editable && (
           <ActionForm
             action={uploadScreenshot}
             submitLabel="Upload screenshot"

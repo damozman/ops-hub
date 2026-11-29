@@ -167,7 +167,8 @@ export async function saveCitations(_prev: ActionState, formData: FormData): Pro
 export async function uploadScreenshot(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { session, org, allowed, job } = await jobCtx(formData);
   if (!allowed) return fail("Your role can't add screenshots.");
-  if (!job) return fail("Job not found.");
+  if (!job || job.offer !== "B") return fail("Job not found.");
+  if (!OPEN_STAGES.includes(job.stage)) return fail("The audit is frozen once the job moves to review.");
   const file = formData.get("file");
   if (!(file instanceof File)) return fail("Pick an image.");
   const res = await storeJobScreenshot({
