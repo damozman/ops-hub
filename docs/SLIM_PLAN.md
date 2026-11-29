@@ -651,3 +651,21 @@ Chris approved these before Slice 1 started. They refine the plan above; the sec
    download is recorded in the audit log (`app.listing_export.downloaded`).
 6. **Listing jobs no longer use the generic manual audit.** The Draft step links to the listings page, and scoring
    writes the audit (engine `listing`) that G2 needs.
+
+## Decisions recorded while building Slice 5 (2026-12-02)
+
+1. **`@react-pdf/renderer` 4.9.0**, pinned. It's on Next's built-in server-only package list, so no config change was
+   needed; 4.9.0 rather than the 3-day-old 4.9.2. It uses only the built-in PDF fonts: no font downloads, no images,
+   no outbound calls, no tracking.
+2. **Report wording is written in code** (`src/server/reports/model.ts`) from the job's structured data; no AI. A unit
+   test runs all of our wording through the real claims checks (guarantees, rankings, superlatives, urgency). The
+   statistics-source warning is left out of that test because every number is our own measurement, and the report
+   names its source (our published checklist, on a stated date), which the test also checks.
+3. **Storage** is the same as Slice 3's screenshots: the private `org-job-files` bucket, written by the server with the
+   service role, linked through `job_files` (purpose `report_pdf`), brand-scoped and not deletable by users. A
+   `report_pdf` deliverable must point at a report file on the same job (trigger). Downloads go through
+   `/jobs/<id>/report/<file id>`, which checks the `job_files` row with the user's own RLS first.
+4. **Reports are created at the Deliver step only** (stage `approved`). Creating one doesn't deliver the job.
+   **Mark delivered** marks the job's ready reports delivered. Nothing is emailed.
+5. **Branding uses `brands.report_theme`** (`{ "accent": "#rrggbb", "name": "…" }`), with safe defaults, plus
+   `legal_footer`. There's no settings form yet; the defaults are documented in the UAT script.

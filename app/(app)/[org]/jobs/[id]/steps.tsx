@@ -18,7 +18,7 @@ import {
 } from "../actions";
 import { OutboxList } from "../../outbox/outbox-list";
 import { AiDraftCard, type AiPanelData } from "./ai-panel";
-import { CopyIntoGoogleCard, GbpAuditSummaryCard, ListingSummaryCard, RecheckCard } from "./gbp-cards";
+import { CopyIntoGoogleCard, GbpAuditSummaryCard, ListingSummaryCard, RecheckCard, ReportCard } from "./gbp-cards";
 import type { listPostables } from "@/server/gbp/queries";
 
 export type StepProps = {
@@ -416,6 +416,13 @@ export function DeliverStep(props: StepProps) {
         </CardDescription>
         <Checklist ctx={ctx} job={job} slug={slug} list="delivery" items={detail.delivery} />
       </Card>
+      <ReportCard
+        slug={slug}
+        jobId={job.id}
+        stage={job.stage}
+        reports={detail.deliverables.filter((d) => d.kind === "report_pdf")}
+        canWrite={ctx.canWrite}
+      />
       {job.offer === "B" && <CopyIntoGoogleCard slug={slug} items={props.gbp.postables} canWrite={ctx.canWrite} />}
       {job.offer === "B" && ["delivered", "upkeep", "closed"].includes(job.stage) && (
         <RecheckCard slug={slug} jobId={job.id} canWrite={ctx.canWrite}>
