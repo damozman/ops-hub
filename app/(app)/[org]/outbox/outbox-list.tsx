@@ -51,7 +51,7 @@ export function OutboxList({
               <Badge data-testid="outbox-status">{o.status.replace(/_/g, " ")}</Badge>
               {o.recipient && <span>to {o.recipient}</span>}
               {showJob && o.job_id && o.jobs && (
-                <Link href={`/${slug}/jobs/${o.job_id}?tab=delivery`} className="text-xs underline">
+                <Link href={`/${slug}/jobs/${o.job_id}`} className="text-xs underline">
                   {o.jobs.title}
                 </Link>
               )}

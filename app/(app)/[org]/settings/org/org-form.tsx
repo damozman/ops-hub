@@ -17,7 +17,7 @@ const toggles = [
   {
     key: "two_person_rule",
     label: "Two-person rule",
-    help: "The approver of a draft must be a different person from its last editor.",
+    help: "When this is on, someone other than the writer must approve a draft. Leave this off if you work alone.",
   },
   {
     key: "operator_can_approve",

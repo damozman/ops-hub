@@ -19,6 +19,9 @@ begin
 end $$;
 grant execute on function tests.new_version(uuid, jsonb) to authenticated;
 
+-- Written for the two-person rule switched on (off by default since Slim 1; see 11_slim1).
+update settings set value = 'true' where org_id = tests.org_main() and key = 'two_person_rule';
+
 -- ===========================================================================
 -- #1 subscription_active / requires_client_approval: owner-only, through set_job_flags()
 -- ===========================================================================
@@ -128,18 +131,21 @@ select throws_like($$ update drafts set in_scope = false where id = tests.d2() $
 select tests.reset_role();
 
 -- ===========================================================================
--- #5 Warnings must be acknowledged in the database, and the acknowledgement is stored
+-- #5 Warnings must be dealt with in the database. Since Slim 1 each yellow is dismissed with its own
+-- reason (override_check_result); the old blanket acknowledgement parameter is gone.
 -- ===========================================================================
 update jobs set stage = 'review' where id = tests.job_a();
 select tests.act_as(tests.u_owner());
 select throws_ok($$ select public.approve_subject('draft_version', (select v2 from sv), 'approved') $$, '23514', null,
-  'warnings: approval without the acknowledgement is refused');
-select throws_ok($$ select public.approve_subject('draft_version', (select v2 from sv), 'approved', null, false) $$, '23514', null,
-  'warnings: an explicit false is refused');
+  'warnings: approval with an open yellow check is refused');
+select throws_ok($$ select public.approve_subject('draft_version', (select v2 from sv), 'approved', null, true) $$, '42883', null,
+  'warnings: the blanket acknowledgement parameter no longer exists');
 select lives_ok($$ select public.approve_subject('draft_version', (select v2 from sv), 'changes_requested', 'Fix the caps') $$,
-  'warnings: requesting changes needs no acknowledgement');
-select lives_ok($$ select public.approve_subject('draft_version', (select v2 from sv), 'approved', null, true) $$,
-  'warnings: approval with the acknowledgement passes');
+  'warnings: requesting changes needs no dismissal');
+select public.override_check_result((select x.id from check_results x join check_runs r on r.id = x.check_run_id
+                                     where r.draft_version_id = (select v2 from sv) and x.severity = 'warning'), 'Caps are the product name');
+select lives_ok($$ select public.approve_subject('draft_version', (select v2 from sv), 'approved') $$,
+  'warnings: approval passes once each yellow has a reason');
 select tests.reset_role();
 select is((select warnings_acknowledged from approvals where subject_id = (select v2 from sv) and decision = 'approved'), true,
   'warnings: the acknowledgement is stored on the approval');

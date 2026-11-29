@@ -66,12 +66,12 @@ select throws_ok(
   $$ insert into memberships (org_id, user_id, role, status) values (tests.org_main(), tests.u_outsider(), 'viewer', 'active') $$,
   '42501', null, 'operator: cannot insert memberships');
 update memberships set role = 'admin' where user_id = tests.u_partner() and org_id = tests.org_main();
-update settings set value = 'false'::jsonb where org_id = tests.org_main() and key = 'two_person_rule';
+update settings set value = 'true'::jsonb where org_id = tests.org_main() and key = 'two_person_rule';
 select tests.reset_role();
 select is((select role from memberships where user_id = tests.u_partner() and org_id = tests.org_main()), 'operator',
   'operator: cannot raise own role');
-select is((select value from settings where org_id = tests.org_main() and key = 'two_person_rule'), 'true'::jsonb,
-  'operator: cannot change settings');
+select is((select value from settings where org_id = tests.org_main() and key = 'two_person_rule'), 'false'::jsonb,
+  'operator: cannot change settings (two_person_rule stays at its default, off)');
 
 -- Operator cannot read service tokens; owner can (without the hash)
 select tests.act_as(tests.u_partner());

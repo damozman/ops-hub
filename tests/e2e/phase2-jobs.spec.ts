@@ -73,12 +73,18 @@ async function submitIn(page: Page, testId: string, button: string | RegExp) {
   await box.getByRole("button", { name: button }).click();
 }
 
-async function move(page: Page, to: string) {
-  await page
-    .getByTestId(`move-${to}`)
-    .getByRole("button", { name: new RegExp(`Move to ${to}`) })
-    .click();
-  await expect(page.getByTestId("job-stage")).toHaveText(new RegExp(to, "i"));
+/** Clicks the one next-step button and waits for the visible step to change. */
+async function next(page: Page, button: string, step: string) {
+  await page.getByTestId("next-step").getByRole("button", { name: button }).click();
+  await expect(page.getByTestId("job-step")).toHaveText(step);
+}
+
+async function setTwoPersonRule(page: Page, on: boolean) {
+  await page.goto(`/${ORG}/settings/org`);
+  const box = page.getByRole("checkbox", { name: /Two-person rule/ });
+  if ((await box.isChecked()) !== on) await box.click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/saved/i)).toBeVisible();
 }
 
 async function writeListing(
@@ -89,10 +95,10 @@ async function writeListing(
   bullets: string[],
   description: string,
 ) {
-  await page.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}?tab=drafts`);
-  await page.getByLabel("Type").selectOption("listing");
-  await page.getByLabel("Item").selectOption({ label: item });
-  await page.getByLabel("Name").fill(name);
+  await page.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}`);
+  await page.getByLabel("Type", { exact: true }).selectOption("listing");
+  await page.getByLabel("Item", { exact: true }).selectOption({ label: item });
+  await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create draft" }).click();
   await page.waitForURL(/\/drafts\/[0-9a-f-]{36}$/);
   await page.getByLabel("Title", { exact: true }).fill(title);
@@ -104,104 +110,103 @@ async function writeListing(
   return page.url();
 }
 
-test("two-user flow: drafts, checks, approval, and invalidation on edit", async ({ browser }) => {
-  test.setTimeout(180_000);
-  const partnerCtx = await browser.newContext();
-  const partner = await partnerCtx.newPage();
-  await signInFresh(partner, "partner@example.test");
-
-  // Intake (G1)
-  await partner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}?tab=intake`);
-  await expect(partner.getByTestId("blockers-G1")).toBeVisible();
-  for (const key of [
-    "scope_set",
-    "brand_set",
-    "sensitivity_set",
-    "access_confirmed",
-    "owner_contact_set",
-    "contract_recorded",
-  ]) {
-    await submitIn(partner, `check-${key}`, "Mark done");
-    await expect(partner.getByTestId(`check-${key}`).getByRole("button", { name: "Undo" })).toBeVisible();
-  }
-  await move(partner, "audit");
-
-  // Manual audit (G2)
-  await partner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}?tab=audit`);
-  await partner.getByRole("button", { name: "Start a manual audit" }).click();
-  await partner.getByLabel("Finding").fill("Titles miss the scent name");
-  await partner.getByRole("button", { name: "Add finding" }).click();
-  await expect(partner.getByText("Titles miss the scent name")).toBeVisible();
-  await partner.getByRole("button", { name: "Finish audit" }).click();
-  await expect(partner.getByTestId("audit-finished")).toBeVisible();
-  await move(partner, "drafts");
-
-  // Drafts (G3): a failing version first, then a clean one
-  const draft1 = await writeListing(
-    partner,
-    "Texas Wildflower soy candle, 8 oz",
-    "Wildflower listing",
-    "Texas Wildflower Soy Candle, 8 oz",
-    ["About 45 hours of burn time", "Hand-poured in small batches"],
-    "A soy candle with a cotton wick.",
-  );
-  const draft2url = await (async () => {
-    await partner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}?tab=drafts`);
-    await partner.getByLabel("Type").selectOption("listing");
-    await partner.getByLabel("Item").selectOption({ label: "Cedar & Sage soy candle, 12 oz" });
-    await partner.getByLabel("Name").fill("Cedar listing");
-    await partner.getByRole("button", { name: "Create draft" }).click();
-    await partner.waitForURL(/\/drafts\/[0-9a-f-]{36}$/);
-    await partner.getByLabel("Title", { exact: true }).fill("Cedar & Sage Soy Candle, 12 oz");
-    await partner.getByLabel("Bullets (one per line)").fill("About 70 hours of burn time\nLoad capacity 5,000 lb");
-    await partner.getByLabel("Description").fill("Guaranteed #1 ranking on Google.");
-    await partner.getByRole("button", { name: "Save version" }).click();
-    await expect(partner.getByTestId("draft-status")).toHaveText("checks failed");
-    await expect(partner.getByTestId("check-results")).toContainText("spec.fidelity");
-    await expect(partner.getByTestId("check-results")).toContainText("claims.guaranteed");
-    // Fix it: a new version
-    await partner.getByLabel("Bullets (one per line)").fill("About 70 hours of burn time\nWooden wick");
-    await partner.getByLabel("Description").fill("A soy candle with a crackling wooden wick.");
-    await partner.getByRole("button", { name: "Save version" }).click();
-    await expect(partner.getByTestId("draft-status")).toHaveText("ready for review");
-    return partner.url();
-  })();
-
-  await partner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}`);
-  await move(partner, "review");
-
-  // Two-person rule: the author can't approve their own draft.
-  await partner.goto(draft1);
-  await expect(partner.getByTestId("approve-blocked")).toContainText("Two-person rule");
-
-  // Chris approves both drafts and moves the job to approved (G4).
+test("two-user flow (two-person rule on): drafts, checks, approval, and invalidation on edit", async ({ browser }) => {
+  test.setTimeout(240_000);
   const ownerCtx = await browser.newContext();
   const owner = await ownerCtx.newPage();
   await signInFresh(owner, "owner@example.test");
-  for (const url of [draft1, draft2url]) {
-    await owner.goto(url);
+  await setTwoPersonRule(owner, true);
+  const partnerCtx = await browser.newContext();
+  try {
+    const partner = await partnerCtx.newPage();
+    await signInFresh(partner, "partner@example.test");
+
+    // Intake (G1)
+    await partner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}`);
+    await expect(partner.getByTestId("next-step-missing")).toBeVisible();
+    for (const key of ["client_contact_set", "goal_known", "materials_ready", "sensitivity_noted"]) {
+      await submitIn(partner, `check-${key}`, "Mark done");
+      await expect(partner.getByTestId(`check-${key}`).getByRole("button", { name: "Undo" })).toBeVisible();
+    }
+    await next(partner, "Continue to draft", "Draft");
+
+    // Manual audit (G2)
+    await partner.getByRole("button", { name: "Start the audit" }).click();
+    await partner.getByLabel("Finding").fill("Titles miss the scent name");
+    await partner.getByRole("button", { name: "Add finding" }).click();
+    await expect(partner.getByText("Titles miss the scent name")).toBeVisible();
+    await partner.getByRole("button", { name: "Finish audit" }).click();
+    await expect(partner.getByTestId("audit-finished")).toBeVisible();
+
+    // Drafts (G3): a failing version first, then a clean one
+    const draft1 = await writeListing(
+      partner,
+      "Texas Wildflower soy candle, 8 oz",
+      "Wildflower listing",
+      "Texas Wildflower Soy Candle, 8 oz",
+      ["About 45 hours of burn time", "Hand-poured in small batches"],
+      "A soy candle with a cotton wick.",
+    );
+    // Second draft: fails checks first, then a clean version.
+    await (async () => {
+      await partner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}`);
+      await partner.getByLabel("Type", { exact: true }).selectOption("listing");
+      await partner.getByLabel("Item", { exact: true }).selectOption({ label: "Cedar & Sage soy candle, 12 oz" });
+      await partner.getByLabel("Name", { exact: true }).fill("Cedar listing");
+      await partner.getByRole("button", { name: "Create draft" }).click();
+      await partner.waitForURL(/\/drafts\/[0-9a-f-]{36}$/);
+      await partner.getByLabel("Title", { exact: true }).fill("Cedar & Sage Soy Candle, 12 oz");
+      await partner.getByLabel("Bullets (one per line)").fill("About 70 hours of burn time\nLoad capacity 5,000 lb");
+      await partner.getByLabel("Description").fill("Guaranteed #1 ranking on Google.");
+      await partner.getByRole("button", { name: "Save version" }).click();
+      await expect(partner.getByTestId("draft-status")).toHaveText("checks failed");
+      await expect(partner.getByTestId("check-results")).toContainText("spec.fidelity");
+      await expect(partner.getByTestId("check-results")).toContainText("claims.guaranteed");
+      // Fix it: a new version
+      await partner.getByLabel("Bullets (one per line)").fill("About 70 hours of burn time\nWooden wick");
+      await partner.getByLabel("Description").fill("A soy candle with a crackling wooden wick.");
+      await partner.getByRole("button", { name: "Save version" }).click();
+      await expect(partner.getByTestId("draft-status")).toHaveText("ready for review");
+      return partner.url();
+    })();
+
+    await partner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}`);
+    await next(partner, "Send to review", "Review");
+
+    // Two-person rule: the author can't approve their own draft.
+    await partner.goto(draft1);
+    await expect(partner.getByTestId("approve-blocked")).toContainText("Two-person rule");
+
+    // Chris approves one draft on its page, then the rest with the job's one button (G4).
+    await owner.goto(draft1);
     await owner.getByRole("button", { name: "Approve this version" }).click();
     await expect(owner.getByTestId("draft-status")).toHaveText("approved");
+    await owner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}`);
+    const selfReview = owner.getByTestId("self-review");
+    await selfReview.getByRole("checkbox", { name: /did not guess any facts/ }).check();
+    await selfReview.getByRole("checkbox", { name: /no ranking/ }).check();
+    await next(owner, "Approve and continue to deliver", "Deliver");
+    expect(sql(`select stage from jobs where id = '${BLUEBONNET_JOB}'`)).toBe("approved");
+
+    // Chris edits one bullet: approvals go stale and the job falls back to drafts.
+    await owner.goto(draft1);
+    await owner
+      .getByLabel("Bullets (one per line)")
+      .fill("About 45 hours of clean burn time\nHand-poured in small batches");
+    await owner.getByRole("button", { name: "Save version" }).click();
+    await expect(owner.getByText("New version saved. Checks ran.")).toBeVisible();
+    await expect(owner.getByTestId("approval-history")).toContainText("stale");
+    await owner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}`);
+    await expect(owner.getByTestId("job-step")).toHaveText("Draft");
+    await owner.getByTestId("job-details").locator(":scope > summary").click();
+    await expect(owner.getByTestId("job-stage")).toHaveText("Drafts");
+    await expect(owner.getByTestId("stage-history")).toContainText("content changed after approval");
+    expect(sql(`select stage from jobs where id = '${BLUEBONNET_JOB}'`)).toBe("drafts");
+  } finally {
+    await setTwoPersonRule(owner, false);
+    await partnerCtx.close();
+    await ownerCtx.close();
   }
-  await owner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}`);
-  await expect(owner.getByTestId("blockers-G4")).toHaveCount(0);
-  await move(owner, "approved");
-
-  // Chris edits one bullet: approvals go stale and the job falls back to drafts.
-  await owner.goto(draft1);
-  await owner
-    .getByLabel("Bullets (one per line)")
-    .fill("About 45 hours of clean burn time\nHand-poured in small batches");
-  await owner.getByRole("button", { name: "Save version" }).click();
-  await expect(owner.getByText("New version saved. Checks ran.")).toBeVisible();
-  await expect(owner.getByTestId("approval-history")).toContainText("stale");
-  await owner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}?tab=activity`);
-  await expect(owner.getByTestId("job-stage")).toHaveText("Drafts");
-  await expect(owner.getByTestId("stage-history")).toContainText("content changed after approval");
-  expect(sql(`select stage from jobs where id = '${BLUEBONNET_JOB}'`)).toBe("drafts");
-
-  await partnerCtx.close();
-  await ownerCtx.close();
 });
 
 // ---------------------------------------------------------------------------
@@ -209,37 +214,41 @@ test("two-user flow: drafts, checks, approval, and invalidation on edit", async 
 // when the content changed after approval; a valid release marks it sent.
 // ---------------------------------------------------------------------------
 test("outbox: two-person approval and manual release", async ({ browser }) => {
-  const partnerCtx = await browser.newContext();
-  const partner = await partnerCtx.newPage();
-  await signInFresh(partner, "partner@example.test");
-  const body = `Hi Casey, your drafts are ready (${Date.now()}).`;
-  await partner.goto(`/${ORG}/outbox`);
-  await partner.getByLabel("Outbox brand").selectOption({ label: "First Pass Data" });
-  await partner.getByLabel("Recipient").fill("casey@bluebonnet.example.test");
-  await partner.getByLabel("Message").fill(body);
-  await partner.getByRole("button", { name: "Add outbox item" }).click();
-  const item = partner.getByTestId("outbox-item").filter({ hasText: body });
-  await expect(item.getByTestId("outbox-status")).toHaveText("pending approval");
-  await expect(item.getByTestId("approve-disabled")).toBeVisible();
-
   const ownerCtx = await browser.newContext();
   const owner = await ownerCtx.newPage();
   await signInFresh(owner, "owner@example.test");
-  await owner.goto(`/${ORG}/outbox`);
-  const ownerItem = owner.getByTestId("outbox-item").filter({ hasText: body });
-  await ownerItem.getByRole("button", { name: "Approve" }).click();
-  await expect(ownerItem.getByTestId("outbox-status")).toHaveText("approved");
+  await setTwoPersonRule(owner, true);
+  const partnerCtx = await browser.newContext();
+  try {
+    const partner = await partnerCtx.newPage();
+    await signInFresh(partner, "partner@example.test");
+    const body = `Hi Casey, your drafts are ready (${Date.now()}).`;
+    await partner.goto(`/${ORG}/outbox`);
+    await partner.getByLabel("Outbox brand").selectOption({ label: "First Pass Data" });
+    await partner.getByLabel("Recipient").fill("casey@bluebonnet.example.test");
+    await partner.getByLabel("Message").fill(body);
+    await partner.getByRole("button", { name: "Add outbox item" }).click();
+    const item = partner.getByTestId("outbox-item").filter({ hasText: body });
+    await expect(item.getByTestId("outbox-status")).toHaveText("pending approval");
+    await expect(item.getByTestId("approve-disabled")).toBeVisible();
 
-  // The partner (operator) can't release by default.
-  await partner.reload();
-  await expect(item.getByText("Waiting for someone who can release it")).toBeVisible();
+    await owner.goto(`/${ORG}/outbox`);
+    const ownerItem = owner.getByTestId("outbox-item").filter({ hasText: body });
+    await ownerItem.getByRole("button", { name: "Approve" }).click();
+    await expect(ownerItem.getByTestId("outbox-status")).toHaveText("approved");
 
-  await ownerItem.getByRole("button", { name: "I sent it: mark sent" }).click();
-  await expect(ownerItem.getByTestId("outbox-status")).toHaveText("sent");
-  expect(sql(`select provider_id from outbox_messages where body = '${body}'`)).toBe("manual");
+    // The partner (operator) can't release by default.
+    await partner.reload();
+    await expect(item.getByText("Waiting for someone who can release it")).toBeVisible();
 
-  await partnerCtx.close();
-  await ownerCtx.close();
+    await ownerItem.getByRole("button", { name: "I sent it: mark sent" }).click();
+    await expect(ownerItem.getByTestId("outbox-status")).toHaveText("sent");
+    expect(sql(`select provider_id from outbox_messages where body = '${body}'`)).toBe("manual");
+  } finally {
+    await setTwoPersonRule(owner, false);
+    await partnerCtx.close();
+    await ownerCtx.close();
+  }
 });
 
 test("a brand-limited user can't see the FPD job", async ({ page }) => {
@@ -256,6 +265,7 @@ test("job flags: only an owner or admin gets the flags form", async ({ browser }
   const partner = await partnerCtx.newPage();
   await signInFresh(partner, "partner@example.test");
   await partner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}`);
+  await partner.getByTestId("job-details").locator(":scope > summary").click();
   await expect(partner.getByTestId("job-flags")).toContainText("Upkeep subscription active");
   await expect(partner.getByTestId("job-flags-form")).toHaveCount(0);
 
@@ -263,6 +273,7 @@ test("job flags: only an owner or admin gets the flags form", async ({ browser }
   const owner = await ownerCtx.newPage();
   await signInFresh(owner, "owner@example.test");
   await owner.goto(`/${ORG}/jobs/${BLUEBONNET_JOB}`);
+  await owner.getByTestId("job-details").locator(":scope > summary").click();
   const form = owner.getByTestId("job-flags-form");
   await form.getByRole("button", { name: "Save flags" }).click();
   await expect(form.getByText("Nothing changed.")).toBeVisible();

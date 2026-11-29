@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { jobsContext, STAGE_LABELS, STAGES } from "@/server/jobs/context";
+import { jobsContext } from "@/server/jobs/context";
+import { jobTypeLabel } from "@/lib/job-steps";
 import { listClientAccounts, listJobs } from "@/server/jobs/queries";
 import { when } from "@/server/crm/context";
 import { ActionForm } from "@/components/action-form";
@@ -18,7 +19,15 @@ export default async function JobsPage({ params, searchParams }: PageProps<"/[or
     listJobs(ctx.org.id, ctx.active),
     listClientAccounts(ctx.org.id, ctx.active),
   ]);
-  const stages = show === "all" ? STAGES : STAGES.filter((s) => s !== "closed" && s !== "cancelled");
+  // Board columns are the four steps (plus Delivered / Closed); the database stages are on each job's Details.
+  const columns = [
+    { key: "intake", label: "Intake", stages: ["intake"] },
+    { key: "draft", label: "Draft", stages: ["audit", "drafts"] },
+    { key: "review", label: "Review", stages: ["review"] },
+    { key: "deliver", label: "Deliver", stages: ["approved"] },
+    { key: "delivered", label: "Delivered", stages: ["delivered", "upkeep"] },
+    ...(show === "all" ? [{ key: "closed", label: "Closed or cancelled", stages: ["closed", "cancelled"] }] : []),
+  ];
   const name = (id: string | null) => ctx.people.find((p) => p.id === id)?.name ?? "Unassigned";
 
   return (
@@ -35,16 +44,16 @@ export default async function JobsPage({ params, searchParams }: PageProps<"/[or
       </div>
 
       <div className="flex gap-3 overflow-x-auto pb-2" data-testid="job-board">
-        {stages.map((s) => {
-          const col = jobs.filter((j) => j.stage === s);
+        {columns.map((c) => {
+          const col = jobs.filter((j) => c.stages.includes(j.stage));
           return (
             <section
-              key={s}
+              key={c.key}
               className="w-56 shrink-0 rounded-lg border border-border bg-muted/40 p-2"
-              data-testid={`stage-${s}`}
+              data-testid={`step-${c.key}`}
             >
               <h2 className="mb-2 flex items-center justify-between text-sm font-medium">
-                {STAGE_LABELS[s]} <span className="text-xs text-muted-foreground">{col.length}</span>
+                {c.label} <span className="text-xs text-muted-foreground">{col.length}</span>
               </h2>
               <ul className="space-y-2">
                 {col.map((j) => (
@@ -55,8 +64,7 @@ export default async function JobsPage({ params, searchParams }: PageProps<"/[or
                     >
                       <div className="font-medium">{j.title}</div>
                       <div className="mt-1 flex flex-wrap gap-1 text-xs text-muted-foreground">
-                        <Badge>Offer {j.offer}</Badge>
-                        <span>{j.brands?.name}</span>
+                        <Badge>{jobTypeLabel(j.offer)}</Badge>
                       </div>
                       <div className="mt-1 text-xs text-muted-foreground">
                         {j.client_accounts?.companies?.name} · {name(j.assignee_user_id)}
@@ -100,10 +108,10 @@ export default async function JobsPage({ params, searchParams }: PageProps<"/[or
                 <Input id="title" name="title" required maxLength={200} />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="offer">Offer</Label>
-                <Select id="offer" name="offer">
-                  <option value="A">A: listings</option>
-                  <option value="B">B: local</option>
+                <Label htmlFor="offer">Job type</Label>
+                <Select id="offer" name="offer" defaultValue="B">
+                  <option value="B">Google profile job</option>
+                  <option value="A">Listing file job</option>
                 </Select>
               </div>
               <div className="space-y-1">
@@ -133,14 +141,9 @@ export default async function JobsPage({ params, searchParams }: PageProps<"/[or
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label htmlFor="contract_ref">Contract / proposal reference</Label>
+                <Label htmlFor="contract_ref">Contract / proposal reference (optional)</Label>
                 <Input id="contract_ref" name="contract_ref" maxLength={200} />
               </div>
-              {(ctx.org.role === "owner" || ctx.org.role === "admin") && (
-                <label className="flex items-center gap-2 self-end text-sm">
-                  <input type="checkbox" name="requires_client_approval" /> Requires client approval (portal: Phase 7)
-                </label>
-              )}
             </ActionForm>
           )}
         </Card>

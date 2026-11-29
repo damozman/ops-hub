@@ -28,15 +28,17 @@ test("owner signs in by magic link, is forced through MFA enrollment, and sees b
   await enrollTotp(page);
   await expect(page).toHaveURL(/\/mosley-dev\/dashboard$/);
   await expect(page.getByTestId("role")).toHaveText("owner");
-  await expect(page.getByTestId("brand-card")).toHaveCount(2);
-  await expect(page.getByTestId("brand-card").filter({ hasText: "First Pass Data" })).toBeVisible();
-  await expect(page.getByTestId("brand-card").filter({ hasText: "369 Agentic Systems" })).toBeVisible();
+  // Home: both seed jobs list Chris as reviewer, one per brand.
+  const jobs = page.getByTestId("home-job");
+  await expect(jobs.filter({ hasText: "Bluebonnet" })).toBeVisible();
+  await expect(jobs.filter({ hasText: "Trinity Paws" })).toBeVisible();
 
-  // Brand switcher narrows the dashboard.
+  // Brand switcher narrows Home.
   await page.getByLabel("Brand", { exact: true }).selectOption({ label: "369 Agentic Systems" });
-  await expect(page.getByTestId("brand-card")).toHaveCount(1);
+  await expect(jobs.filter({ hasText: "Bluebonnet" })).toHaveCount(0);
+  await expect(jobs.filter({ hasText: "Trinity Paws" })).toBeVisible();
   await page.getByLabel("Brand", { exact: true }).selectOption({ label: "All brands" });
-  await expect(page.getByTestId("brand-card")).toHaveCount(2);
+  await expect(jobs.filter({ hasText: "Bluebonnet" })).toBeVisible();
 
   // Owner can open members.
   await page.goto("/mosley-dev/settings/members");
@@ -75,9 +77,10 @@ test("partner (operator) cannot open members", async ({ page }) => {
 test("brand-limited user sees only 369", async ({ page }) => {
   await signInWithMagicLink(page, BRAND_LIMITED);
   await enrollTotp(page);
-  await expect(page.getByTestId("brand-card")).toHaveCount(1);
-  await expect(page.getByTestId("brand-card")).toContainText("369 Agentic Systems");
+  // The brand switcher offers only 369; nothing from First Pass Data shows on Home.
+  await expect(page.locator("#brand-switcher")).toContainText("369 Agentic Systems");
   await expect(page.getByText("First Pass Data")).toHaveCount(0);
+  await expect(page.getByText("Bluebonnet")).toHaveCount(0);
 });
 
 test("viewer role signs in without MFA and has read-only brands", async ({ page }) => {

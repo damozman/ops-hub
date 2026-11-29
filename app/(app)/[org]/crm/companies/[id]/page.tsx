@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { crmContext, money } from "@/server/crm/context";
-import { getCompany, listContacts, listDeals, listTasks } from "@/server/crm/queries";
+import { getCompany, listContacts, listDeals } from "@/server/crm/queries";
 import { ActionForm } from "@/components/action-form";
-import { Badge, Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { Badge, Card, CardTitle } from "@/components/ui/card";
 import { NotAllowed } from "../../../not-allowed";
 import { saveCompany } from "../../actions";
 import { CompanyFields } from "../../company-fields";
@@ -16,12 +16,8 @@ export default async function CompanyPage({ params }: PageProps<"/[org]/crm/comp
   if (!ctx.canRead) return <NotAllowed what="the CRM" />;
   const company = await getCompany(ctx.org.id, id);
   if (!company) notFound();
-  const [contacts, deals, crossSell] = await Promise.all([
-    listContacts(ctx.org.id, id),
-    listDeals(ctx.org.id, { companyId: id }),
-    listTasks(ctx.org.id, { subjectType: "company", subjectId: id }),
-  ]);
-  const suggestions = crossSell.filter((t) => t.title.toLowerCase().startsWith("cross-sell"));
+  // The cross-sell card is hidden (Slim 1). The cross_sell_check trigger still creates tasks, which show on Tasks.
+  const [contacts, deals] = await Promise.all([listContacts(ctx.org.id, id), listDeals(ctx.org.id, { companyId: id })]);
 
   return (
     <div className="space-y-4">
@@ -30,20 +26,6 @@ export default async function CompanyPage({ params }: PageProps<"/[org]/crm/comp
         <h1 className="text-xl font-semibold">{company.name}</h1>
         <Badge>{company.lifecycle}</Badge>
       </div>
-
-      {suggestions.length > 0 && (
-        <Card data-testid="cross-sell">
-          <CardTitle>Cross-sell suggestions</CardTitle>
-          <CardDescription className="mb-2 mt-1">Created as tasks only. Nothing is sent to the client.</CardDescription>
-          <ul className="list-disc pl-5 text-sm">
-            {suggestions.map((t) => (
-              <li key={t.id} className={t.status !== "open" ? "text-muted-foreground line-through" : ""}>
-                {t.title}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

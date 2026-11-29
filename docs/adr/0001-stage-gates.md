@@ -52,6 +52,15 @@ Date: 2026-11-26 · Status: accepted · Phase 2
   by a pure engine, and are recorded by `record_check_run`, which only the service role can call. Each run stores a
   `rules_version` fingerprint of the effective rule set.
 
+## Note: Slim 1 (2026-11-28)
+
+The UI now shows four steps over these stages (`src/lib/job-steps.ts`): Intake = `intake`; Draft = `audit` and
+`drafts`; Review = `review`; Deliver = `approved`, then `delivered`/`upkeep`. Its buttons call `transition_job` (two
+hops for "Send to review") and `approve_subject`; the gates themselves are unchanged. Three defaults changed in
+`20261128000100_slim1_simplify.sql`: `two_person_rule` is off unless an org turns it on; warnings ("yellow") are each
+dismissed with a reason via `override_check_result` (the blanket `p_ack_warnings` flag is gone); and new jobs get a
+shorter intake list and two self-review items on the delivery list, which G5 already requires.
+
 ## Consequences
 
 The UI can't drift from the rules: it renders whatever `job_gates` says and shows the database's error message when
